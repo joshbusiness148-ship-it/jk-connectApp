@@ -1,148 +1,42 @@
 import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
-import {
-  Bell, Gamepad2, Home, LockKeyhole, LogOut, MessageCircle,
-  MessageSquareText, Search, Settings, ShieldCheck, Users, UserRound,
-  UserPlus, Menu, X, Sparkles, Smartphone, ArrowRight
-} from 'lucide-react'
+import type { FormEvent, ReactNode } from 'react'
+import { Bell, Gamepad2, Home, LockKeyhole, LogOut, MessageCircle, MessageSquareText, Search, Settings, ShieldCheck, Users, UserPlus, Menu, X, Sparkles, Smartphone, ArrowRight, Send, Plus, Check, UserRound, RefreshCw } from 'lucide-react'
 import type { Session } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 
-type Page = 'home' | 'messages' | 'anonymous' | 'games' | 'groups' | 'friends' | 'settings'
-
-const navItems: { id: Page; label: string; icon: typeof Home; hint: string }[] = [
-  { id: 'home', label: 'Home', icon: Home, hint: 'Your JK Connect overview' },
-  { id: 'messages', label: 'Messages', icon: MessageCircle, hint: 'Private conversations' },
-  { id: 'anonymous', label: 'Anonymous', icon: MessageSquareText, hint: 'Anonymous messages' },
-  { id: 'groups', label: 'Groups', icon: Users, hint: 'Your communities' },
-  { id: 'games', label: 'Games', icon: Gamepad2, hint: 'Play with your friends' },
-  { id: 'friends', label: 'Friends', icon: UserPlus, hint: 'People you know' },
-  { id: 'settings', label: 'Settings', icon: Settings, hint: 'Your account and preferences' }
-]
-
-function App() {
-  const [session, setSession] = useState<Session | null>(null)
-  const [loading, setLoading] = useState(Boolean(supabase))
-  const [page, setPage] = useState<Page>('home')
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('signup')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [fullName, setFullName] = useState('')
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [mobileNav, setMobileNav] = useState(false)
-
-  useEffect(() => {
-    if (!supabase) { setLoading(false); return }
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
-      setLoading(false)
-    })
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession)
-    })
-    return () => listener.subscription.unsubscribe()
-  }, [])
-
-  async function handleAuth(event: FormEvent) {
-    event.preventDefault()
-    if (!supabase) {
-      setNotice('Supabase is not connected yet. Follow SETUP.md to connect your project.')
-      return
-    }
-    setBusy(true); setNotice('')
-    try {
-      if (authMode === 'signup') {
-        const { error } = await supabase.auth.signUp({
-          email, password,
-          options: { data: { full_name: fullName } }
-        })
-        if (error) throw error
-        setNotice('Account request submitted. Check your email if confirmation is enabled.')
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password })
-        if (error) throw error
-      }
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Something went wrong. Please try again.')
-    } finally { setBusy(false) }
-  }
-
-  async function signOut() {
-    if (supabase) await supabase.auth.signOut()
-    setPage('home')
-  }
-
-  if (loading) return <div className="loading-screen"><div className="brand-mark">JK</div><p>Opening JK Connect…</p></div>
-
-  if (!session) {
-    return (
-      <main className="auth-shell">
-        <div className="auth-glow glow-one" /><div className="auth-glow glow-two" />
-        <section className="auth-card">
-          <div className="brand-lockup"><div className="brand-mark">JK</div><div><strong>JK Connect</strong><span>Your people. Your space.</span></div></div>
-          <div className="auth-intro">
-            <span className="eyebrow"><Sparkles size={14}/> YOUR COMMUNITY STARTS HERE</span>
-            <h1>Stay close to<br/><em>your people.</em></h1>
-            <p>Chat, connect, share moments and play together — all in one place.</p>
-          </div>
-          {!isSupabaseConfigured && <div className="setup-alert"><LockKeyhole size={17}/><span><b>Setup needed</b> — connect Supabase before account registration can work. See <code>SETUP.md</code>.</span></div>}
-          <div className="auth-tabs"><button className={authMode === 'signup' ? 'active' : ''} onClick={() => {setAuthMode('signup');setNotice('')}}>Create account</button><button className={authMode === 'login' ? 'active' : ''} onClick={() => {setAuthMode('login');setNotice('')}}>Log in</button></div>
-          <form onSubmit={handleAuth} className="auth-form">
-            {authMode === 'signup' && <label>Full name<input value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Your name" required autoComplete="name"/></label>}
-            <label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" required autoComplete="email"/></label>
-            <label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters" minLength={8} required autoComplete={authMode==='signup'?'new-password':'current-password'}/></label>
-            <button className="primary-button" disabled={busy || !isSupabaseConfigured}>{busy ? 'Please wait…' : authMode === 'signup' ? 'Create my account' : 'Log in'}<ArrowRight size={17}/></button>
-          </form>
-          {notice && <p className="notice" role="status">{notice}</p>}
-          <div className="auth-foot"><ShieldCheck size={15}/> Built with privacy and community in mind.</div>
-        </section>
-        <aside className="auth-side"><div className="side-orbit orbit-a"/><div className="side-orbit orbit-b"/><div className="side-content"><span className="eyebrow">ONE SPACE. MANY CONNECTIONS.</span><h2>More than<br/>just a chat.</h2><p>A home for your conversations, communities and friendly challenges.</p><div className="feature-pills"><span><MessageCircle size={15}/> Private chats</span><span><Users size={15}/> Group spaces</span><span><Gamepad2 size={15}/> Games together</span></div><div className="side-note"><LockKeyhole size={18}/><span><b>Privacy is a priority</b><small>Secure messaging is planned as a dedicated next development stage.</small></span></div></div></aside>
-      </main>
-    )
-  }
-
-  const current = navItems.find(item => item.id === page) ?? navItems[0]
-  return (
-    <div className="app-shell">
-      <aside className={`sidebar ${mobileNav ? 'open' : ''}`}>
-        <div className="brand-lockup sidebar-brand"><div className="brand-mark">JK</div><div><strong>JK Connect</strong><span>STAY CONNECTED</span></div><button className="mobile-close" onClick={()=>setMobileNav(false)} aria-label="Close menu"><X/></button></div>
-        <div className="workspace-label">WORKSPACE</div>
-        <nav>{navItems.map(item => {const Icon=item.icon;return <button key={item.id} className={`nav-link ${page===item.id?'selected':''}`} onClick={()=>{setPage(item.id);setMobileNav(false)}}><Icon size={18}/><span>{item.label}</span>{item.id==='messages'&&<i className="nav-dot"/>}</button>})}</nav>
-        <div className="sidebar-bottom"><div className="online-card"><span className="online-dot"/><div><b>You're connected</b><small>Welcome to the community</small></div></div><button className="nav-link logout" onClick={signOut}><LogOut size={18}/>Log out</button></div>
-      </aside>
-      {mobileNav && <button className="mobile-scrim" onClick={()=>setMobileNav(false)} aria-label="Close navigation"/>}
-      <main className="main-area">
-        <header className="topbar"><button className="mobile-menu" onClick={()=>setMobileNav(true)} aria-label="Open menu"><Menu/></button><div className="breadcrumb">Workspace <span>/</span> <b>{current.label}</b></div><div className="top-actions"><button className="icon-button" aria-label="Search"><Search size={18}/></button><button className="icon-button" aria-label="Notifications"><Bell size={18}/></button><div className="avatar">{(session.user.user_metadata?.full_name || session.user.email || 'J').slice(0,1).toUpperCase()}</div></div></header>
-        <div className="page-content">
-          {page==='home' ? <HomePage name={session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'there'} onNavigate={setPage}/> : <FeaturePage page={page} title={current.label} hint={current.hint}/>}
-        </div>
-      </main>
-    </div>
-  )
+type Page = 'home'|'messages'|'anonymous'|'games'|'groups'|'friends'|'settings'
+const navItems:{id:Page;label:string;icon:typeof Home;hint:string}[]=[{id:'home',label:'Home',icon:Home,hint:'Your JK Connect overview'},{id:'messages',label:'Messages',icon:MessageCircle,hint:'Private conversations'},{id:'anonymous',label:'Anonymous',icon:MessageSquareText,hint:'Anonymous messages'},{id:'groups',label:'Groups',icon:Users,hint:'Your communities'},{id:'games',label:'Games',icon:Gamepad2,hint:'Play with your friends'},{id:'friends',label:'Friends',icon:UserPlus,hint:'People you know'},{id:'settings',label:'Settings',icon:Settings,hint:'Your account and preferences'}]
+const db=()=>{if(!supabase)throw new Error('Supabase is not connected.');return supabase}
+function App(){
+ const [session,setSession]=useState<Session|null>(null),[loading,setLoading]=useState(Boolean(supabase)),[page,setPage]=useState<Page>('home'),[authMode,setAuthMode]=useState<'login'|'signup'>('signup'),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[fullName,setFullName]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[mobileNav,setMobileNav]=useState(false)
+ useEffect(()=>{if(!supabase){setLoading(false);return}supabase.auth.getSession().then(({data})=>{setSession(data.session);setLoading(false)});const {data:l}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>l.subscription.unsubscribe()},[])
+ async function handleAuth(e:FormEvent){e.preventDefault();if(!supabase){setNotice('Supabase is not connected.');return}setBusy(true);setNotice('');try{if(authMode==='signup'){const {error}=await supabase.auth.signUp({email,password,options:{data:{full_name:fullName}}});if(error)throw error;setNotice('Account created. Check your email if confirmation is enabled, then log in.')}else{const {error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error}}catch(x){setNotice(x instanceof Error?x.message:'Something went wrong.')}finally{setBusy(false)}}
+ async function signOut(){if(supabase)await supabase.auth.signOut();setPage('home')}
+ if(loading)return <div className="loading-screen"><div className="brand-mark">JK</div><p>Opening JK Connect…</p></div>
+ if(!session)return <main className="auth-shell"><div className="auth-glow glow-one"/><div className="auth-glow glow-two"/><section className="auth-card"><Brand/><div className="auth-intro"><span className="eyebrow"><Sparkles size={14}/> YOUR COMMUNITY STARTS HERE</span><h1>Stay close to<br/><em>your people.</em></h1><p>Chat, connect, share moments and play together — all in one place.</p></div>{!isSupabaseConfigured&&<div className="setup-alert"><LockKeyhole size={17}/>Supabase setup is required before registration.</div>}<div className="auth-tabs"><button className={authMode==='signup'?'active':''} onClick={()=>{setAuthMode('signup');setNotice('')}}>Create account</button><button className={authMode==='login'?'active':''} onClick={()=>{setAuthMode('login');setNotice('')}}>Log in</button></div><form onSubmit={handleAuth} className="auth-form">{authMode==='signup'&&<label>Full name<input value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Your name" required/></label>}<label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" required/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters" minLength={8} required/></label><button className="primary-button" disabled={busy||!isSupabaseConfigured}>{busy?'Please wait…':authMode==='signup'?'Create my account':'Log in'}<ArrowRight size={17}/></button></form>{notice&&<p className="notice">{notice}</p>}<div className="auth-foot"><ShieldCheck size={15}/> Built with privacy and community in mind.</div></section><aside className="auth-side"><div className="side-content"><span className="eyebrow">ONE SPACE. MANY CONNECTIONS.</span><h2>More than<br/>just a chat.</h2><p>A home for your conversations, communities and friendly challenges.</p><div className="feature-pills"><span><MessageCircle size={15}/> Private chats</span><span><Users size={15}/> Group spaces</span><span><Gamepad2 size={15}/> Games together</span></div><div className="side-note"><LockKeyhole size={18}/><span><b>Privacy is a priority</b><small>Use respectful communication. Anonymous notes are not guaranteed to be untraceable.</small></span></div></div></aside></main>
+ const current=navItems.find(x=>x.id===page)??navItems[0]
+ return <div className="app-shell"><aside className={`sidebar ${mobileNav?'open':''}`}><div className="brand-lockup sidebar-brand"><div className="brand-mark">JK</div><div><strong>JK Connect</strong><span>STAY CONNECTED</span></div><button className="mobile-close" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">WORKSPACE</div><nav>{navItems.map(item=>{const I=item.icon;return <button key={item.id} className={`nav-link ${page===item.id?'selected':''}`} onClick={()=>{setPage(item.id);setMobileNav(false)}}><I size={18}/><span>{item.label}</span></button>})}</nav><div className="sidebar-bottom"><div className="online-card"><span className="online-dot"/><div><b>You're connected</b><small>Welcome to the community</small></div></div><button className="nav-link logout" onClick={signOut}><LogOut size={18}/>Log out</button></div></aside>{mobileNav&&<button className="mobile-scrim" onClick={()=>setMobileNav(false)}/>}<main className="main-area"><header className="topbar"><button className="mobile-menu" onClick={()=>setMobileNav(true)}><Menu/></button><div className="breadcrumb">Workspace <span>/</span> <b>{current.label}</b></div><div className="top-actions"><div className="avatar">{(session.user.user_metadata?.full_name||session.user.email||'J').slice(0,1).toUpperCase()}</div></div></header><div className="page-content">{page==='home'?<HomePage name={session.user.user_metadata?.full_name||session.user.email?.split('@')[0]||'there'} onNavigate={setPage}/>:page==='messages'?<Messages user={session.user} />:page==='anonymous'?<Anonymous user={session.user}/>:page==='groups'?<Groups user={session.user}/>:page==='friends'?<Friends user={session.user}/>:<FeaturePage page={page} title={current.label} hint={current.hint}/>}</div></main></div>
 }
-
-function HomePage({name,onNavigate}:{name:string;onNavigate:(page:Page)=>void}) {
-  return <><div className="welcome-row"><div><span className="eyebrow">YOUR COMMUNITY, YOUR WAY</span><h1>Welcome in, {name.split(' ')[0]} <span>✦</span></h1><p>Your space to connect with the people who matter.</p></div><div className="date-chip"><span className="online-dot"/> Community space</div></div>
-    <section className="hero-card"><div className="hero-copy"><span className="hero-tag">WELCOME TO JK CONNECT</span><h2>Good conversations.<br/><em>Great connections.</em></h2><p>Bring your friends closer, share ideas and make time for a little fun.</p><button className="hero-button" onClick={()=>onNavigate('messages')}>Explore messages <ArrowRight size={16}/></button></div><div className="hero-art"><div className="art-ring ring-one"/><div className="art-ring ring-two"/><div className="chat-bubble bubble-one"><MessageCircle size={22}/><span>Hey! How are you?</span></div><div className="chat-bubble bubble-two"><Sparkles size={18}/><span>Good to see you!</span></div><div className="art-core"><span>JK</span><small>CONNECT</small></div><div className="art-orb orb-one"/><div className="art-orb orb-two"/></div></section>
-    <div className="section-heading"><div><h2>Your spaces</h2><p>Choose where you want to go.</p></div></div>
-    <div className="quick-grid">
-      <QuickCard icon={<MessageCircle/>} title="Private messages" description="Conversations with friends" tag="COMING NEXT" onClick={()=>onNavigate('messages')}/>
-      <QuickCard icon={<MessageSquareText/>} title="Anonymous inbox" description="Send and receive anonymous notes" tag="COMING NEXT" onClick={()=>onNavigate('anonymous')}/>
-      <QuickCard icon={<Users/>} title="Groups" description="Connect with your classmates" tag="COMING NEXT" onClick={()=>onNavigate('groups')}/>
-      <QuickCard icon={<Gamepad2/>} title="Play games" description="Friendly games and challenges" tag="COMING NEXT" onClick={()=>onNavigate('games')}/>
-    </div>
-    <div className="bottom-callout"><div className="callout-icon"><Smartphone size={21}/></div><div><b>Take JK Connect with you</b><p>Once deployed, you can install this app from your phone's browser.</p></div><span className="callout-label">PWA READY</span></div>
-  </>
-}
-
-function QuickCard({icon,title,description,tag,onClick}:{icon:React.ReactNode;title:string;description:string;tag:string;onClick:()=>void}) {
-  return <button className="quick-card" onClick={onClick}><div className="quick-icon">{icon}</div><div className="quick-title">{title}</div><p>{description}</p><span className="coming-tag">{tag}</span></button>
-}
-
-function FeaturePage({page,title,hint}:{page:Page;title:string;hint:string}) {
-  const Icon = navItems.find(item=>item.id===page)?.icon ?? UserRound
-  return <div className="feature-placeholder"><div className="feature-icon"><Icon size={28}/></div><span className="eyebrow">JK CONNECT FEATURE</span><h1>{title}</h1><p>{hint}. This section is part of the project plan and will be connected in the next development stages.</p><div className="planned-box"><ShieldCheck size={19}/><span><b>Planned for the next stage</b><small>We are building this carefully, with privacy and reliability in mind.</small></span></div></div>
-}
-
+function Brand(){return <div className="brand-lockup"><div className="brand-mark">JK</div><div><strong>JK Connect</strong><span>Your people. Your space.</span></div></div>}
+function HomePage({name,onNavigate}:{name:string;onNavigate:(p:Page)=>void}){return <><div className="welcome-row"><div><span className="eyebrow">YOUR COMMUNITY, YOUR WAY</span><h1>Welcome in, {name.split(' ')[0]} <span>✦</span></h1><p>Your space to connect with the people who matter.</p></div><div className="date-chip"><span className="online-dot"/> Community space</div></div><section className="hero-card"><div className="hero-copy"><span className="hero-tag">WELCOME TO JK CONNECT</span><h2>Good conversations.<br/><em>Great connections.</em></h2><p>Bring your friends closer, share ideas and make time for a little fun.</p><button className="hero-button" onClick={()=>onNavigate('messages')}>Open messages <ArrowRight size={16}/></button></div><div className="hero-art"><div className="art-ring ring-one"/><div className="art-ring ring-two"/><div className="art-core"><span>JK</span><small>CONNECT</small></div></div></section><div className="section-heading"><div><h2>Your spaces</h2><p>Choose where you want to go.</p></div></div><div className="quick-grid"><Quick icon={<MessageCircle/>} title="Private messages" description="Chat directly with friends" onClick={()=>onNavigate('messages')}/><Quick icon={<MessageSquareText/>} title="Anonymous inbox" description="Send and receive anonymous notes" onClick={()=>onNavigate('anonymous')}/><Quick icon={<Users/>} title="Groups" description="Create and join communities" onClick={()=>onNavigate('groups')}/><Quick icon={<UserPlus/>} title="Friends" description="Find and connect with people" onClick={()=>onNavigate('friends')}/></div><div className="bottom-callout"><Smartphone/><div><b>Take JK Connect with you</b><p>Install this app from your phone's browser.</p></div><span className="callout-label">PWA READY</span></div></>}
+function Quick({icon,title,description,onClick}:{icon:ReactNode;title:string;description:string;onClick:()=>void}){return <button className="quick-card" onClick={onClick}><div className="quick-icon">{icon}</div><div className="quick-title">{title}</div><p>{description}</p><span className="coming-tag">OPEN SPACE →</span></button>}
+function Panel({title,subtitle,children,action}:{title:string;subtitle:string;children:ReactNode;action?:ReactNode}){return <section className="social-panel"><div className="social-heading"><div><span className="eyebrow">JK CONNECT</span><h1>{title}</h1><p>{subtitle}</p></div>{action}</div>{children}</section>}
+function Field({value,onChange,placeholder}:{value:string;onChange:(s:string)=>void;placeholder:string}){return <input className="social-input" value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder}/>}
+function Messages({user}:{user:any}){const [friends,setFriends]=useState<any[]>([]),[selected,setSelected]=useState<any>(null),[conversation,setConversation]=useState<string|null>(null),[messages,setMessages]=useState<any[]>([]),[draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ async function loadFriends(){const {data,error}=await db().from('friend_requests').select('sender_id,receiver_id,status').eq('status','accepted').or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`);if(error){setError(error.message);return}const ids=(data||[]).map((r:any)=>r.sender_id===user.id?r.receiver_id:r.sender_id);if(ids.length){const {data:p}=await db().from('profiles').select('id,full_name,username').in('id',ids);setFriends(p||[])}else setFriends([])}
+ async function openChat(person:any){setSelected(person);setError('');const {data:mine}=await db().from('conversation_members').select('conversation_id').eq('user_id',user.id);const ids=(mine||[]).map((x:any)=>x.conversation_id);if(ids.length){const {data:theirs}=await db().from('conversation_members').select('conversation_id').eq('user_id',person.id).in('conversation_id',ids);if(theirs?.length){setConversation(theirs[0].conversation_id);return}}
+ const {data:c,error:e}=await db().from('conversations').insert({created_by:user.id}).select().single();if(e){setError(e.message);return}const {error:me}=await db().from('conversation_members').insert([{conversation_id:c.id,user_id:user.id},{conversation_id:c.id,user_id:person.id}]);if(me){setError(me.message);return}setConversation(c.id)}
+ async function loadMessages(){if(!conversation)return;const {data,error}=await db().from('messages').select('*').eq('conversation_id',conversation).order('created_at');if(error)setError(error.message);else setMessages(data||[])}
+ useEffect(()=>{loadFriends()},[]);useEffect(()=>{loadMessages()},[conversation]);
+ async function send(e:FormEvent){e.preventDefault();if(!draft.trim()||!conversation)return;setBusy(true);const {error}=await db().from('messages').insert({conversation_id:conversation,sender_id:user.id,body:draft.trim()});if(error)setError(error.message);else{setDraft('');loadMessages()}setBusy(false)}
+ return <Panel title="Private messages" subtitle="Chat one-to-one with people who have accepted your friend request."><div className="social-layout"><div className="social-list"><h3>Your friends</h3>{friends.length===0?<p className="muted">No accepted friends yet. Add friends first.</p>:friends.map(f=><button className={`person-row ${selected?.id===f.id?'active':''}`} key={f.id} onClick={()=>openChat(f)}><span className="mini-avatar">{(f.full_name||f.username||'?')[0]}</span><span><b>{f.full_name||f.username||'Member'}</b><small>@{f.username||'member'}</small></span></button>)}</div><div className="chat-area">{selected?<><div className="chat-title"><b>{selected.full_name||selected.username}</b><button className="small-action" onClick={loadMessages}><RefreshCw size={14}/> Refresh</button></div><div className="chat-messages">{messages.map(m=><div key={m.id} className={`chat-message ${m.sender_id===user.id?'mine':''}`}>{m.body}<small>{new Date(m.created_at).toLocaleString()}</small></div>)}</div><form className="send-row" onSubmit={send}><Field value={draft} onChange={setDraft} placeholder="Write a message…"/><button className="send-button" disabled={busy}><Send size={17}/></button></form></>:<div className="empty-state"><MessageCircle size={30}/><b>Select a friend to start chatting</b><span>Your private conversations will appear here.</span></div>}</div></div>{error&&<p className="error-text">{error}</p>}</Panel>}
+function Friends({user}:{user:any}){const [term,setTerm]=useState(''),[results,setResults]=useState<any[]>([]),[requests,setRequests]=useState<any[]>([]),[friends,setFriends]=useState<any[]>([]),[msg,setMsg]=useState('')
+ async function load(){const {data}=await db().from('friend_requests').select('*').eq('receiver_id',user.id).eq('status','pending');const ids=(data||[]).map((x:any)=>x.sender_id);if(ids.length){const {data:p}=await db().from('profiles').select('id,full_name,username').in('id',ids);setRequests((p||[]).map((u:any)=>({...u,request_id:data?.find((r:any)=>r.sender_id===u.id)?.id}))) }else setRequests([]);const {data:a}=await db().from('friend_requests').select('sender_id,receiver_id').eq('status','accepted').or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`);const fids=(a||[]).map((r:any)=>r.sender_id===user.id?r.receiver_id:r.sender_id);if(fids.length){const {data:p}=await db().from('profiles').select('id,full_name,username').in('id',fids);setFriends(p||[])}else setFriends([])}
+ useEffect(()=>{load()},[]);async function search(){setMsg('');const {data,error}=await db().from('profiles').select('id,full_name,username').or(`full_name.ilike.%${term}%,username.ilike.%${term}%`).neq('id',user.id).limit(20);if(error)setMsg(error.message);else setResults(data||[])}
+ async function request(id:string){const {error}=await db().from('friend_requests').insert({sender_id:user.id,receiver_id:id});setMsg(error?error.message:'Friend request sent.');}
+ async function accept(id:string){const {error}=await db().from('friend_requests').update({status:'accepted'}).eq('id',id);setMsg(error?error.message:'Friend request accepted.');load()}
+ return <Panel title="Friends" subtitle="Find people, send friend requests and manage your connections."><div className="search-row"><Field value={term} onChange={setTerm} placeholder="Search by name or username"/><button className="primary-button compact" onClick={search}><Search size={16}/> Search</button></div>{msg&&<p className="notice">{msg}</p>}<div className="two-column"><div><h3>Search results</h3>{results.map(p=><div className="person-row" key={p.id}><span className="mini-avatar">{(p.full_name||p.username||'?')[0]}</span><span><b>{p.full_name||'Member'}</b><small>@{p.username||'no username'}</small></span><button className="small-action" onClick={()=>request(p.id)}><Plus size={14}/> Add</button></div>)}</div><div><h3>Requests for you</h3>{requests.map(p=><div className="person-row" key={p.id}><span className="mini-avatar">{(p.full_name||'?')[0]}</span><span><b>{p.full_name}</b><small>Wants to connect</small></span><button className="small-action" onClick={()=>accept(p.request_id)}><Check size={14}/> Accept</button></div>)}<h3>Your friends ({friends.length})</h3>{friends.map(p=><div className="person-row" key={p.id}><span className="mini-avatar">{(p.full_name||'?')[0]}</span><span><b>{p.full_name||'Member'}</b><small>@{p.username||'member'}</small></span></div>)}</div></div></Panel>}
+function Anonymous({user}:{user:any}){const [target,setTarget]=useState(''),[body,setBody]=useState(''),[inbox,setInbox]=useState<any[]>([]),[msg,setMsg]=useState('');async function load(){const {data,error}=await db().from('anonymous_messages').select('*').eq('recipient_id',user.id).order('created_at',{ascending:false});if(error)setMsg(error.message);else setInbox(data||[])}useEffect(()=>{load()},[]);async function send(e:FormEvent){e.preventDefault();const {data:profile,error}=await db().from('profiles').select('id').eq('username',target.replace(/^@/, '')).maybeSingle();if(error||!profile){setMsg('We could not find that username.');return}const {error:e2}=await db().from('anonymous_messages').insert({recipient_id:profile.id,body:body.trim()});setMsg(e2?e2.message:'Anonymous note sent.');if(!e2){setBody('');setTarget('')}}return <Panel title="Anonymous inbox" subtitle="Send a note using a recipient's username, or read notes sent to you."><form className="stack-form" onSubmit={send}><h3>Send an anonymous note</h3><Field value={target} onChange={setTarget} placeholder="Recipient username (without @)"/><textarea className="social-input" value={body} onChange={e=>setBody(e.target.value)} placeholder="Write a kind, respectful note…" maxLength={2000} required/><button className="primary-button compact" disabled={!target||!body.trim()}><Send size={16}/> Send anonymously</button><p className="muted">Your name is not displayed to the recipient. This is not a promise of complete anonymity; platform and network records may still exist. Please don't use this to harass or threaten anyone.</p></form>{msg&&<p className="notice">{msg}</p>}<div className="section-heading"><h2>Your inbox</h2><button className="small-action" onClick={load}><RefreshCw size={14}/> Refresh</button></div>{inbox.length===0?<p className="muted">No anonymous notes yet.</p>:inbox.map(m=><article className="note-card" key={m.id}><span className="eyebrow">ANONYMOUS NOTE</span><p>{m.body}</p><small>{new Date(m.created_at).toLocaleString()}</small></article>)}</Panel>}
+function Groups({user}:{user:any}){const [groups,setGroups]=useState<any[]>([]),[selected,setSelected]=useState<any>(null),[messages,setMessages]=useState<any[]>([]),[name,setName]=useState(''),[description,setDescription]=useState(''),[draft,setDraft]=useState(''),[msg,setMsg]=useState('');async function load(){const {data,error}=await db().from('groups').select('*').order('created_at',{ascending:false});if(error)setMsg(error.message);else setGroups(data||[])}useEffect(()=>{load()},[]);async function create(e:FormEvent){e.preventDefault();const {data,error}=await db().from('groups').insert({name,description,created_by:user.id}).select().single();if(error){setMsg(error.message);return}const {error:joinError}=await db().from('group_members').insert({group_id:data.id,user_id:user.id,role:'owner'});if(joinError)setMsg(joinError.message);else{setMsg('Group created.');setName('');setDescription('');load();open(data)}}async function join(g:any){const {error}=await db().from('group_members').insert({group_id:g.id,user_id:user.id});setMsg(error?error.message:'You joined the group.');if(!error)open(g)}async function open(g:any){setSelected(g);const {data,error}=await db().from('group_messages').select('*').eq('group_id',g.id).order('created_at');if(error)setMsg(error.message);else setMessages(data||[])}async function send(e:FormEvent){e.preventDefault();if(!selected||!draft.trim())return;const {error}=await db().from('group_messages').insert({group_id:selected.id,sender_id:user.id,body:draft.trim()});if(error)setMsg(error.message);else{setDraft('');open(selected)}}return <Panel title="Groups" subtitle="Create communities, join groups and chat with members."><form className="search-row" onSubmit={create}><Field value={name} onChange={setName} placeholder="New group name"/><Field value={description} onChange={setDescription} placeholder="Short description"/><button className="primary-button compact" disabled={!name.trim()}><Plus size={16}/> Create</button></form>{msg&&<p className="notice">{msg}</p>}<div className="social-layout"><div className="social-list"><h3>Discover groups</h3>{groups.map(g=><div className="person-row" key={g.id}><span className="mini-avatar"><Users size={16}/></span><span><b>{g.name}</b><small>{g.description||'JK Connect group'}</small></span><button className="small-action" onClick={()=>join(g)}>Join</button><button className="small-action" onClick={()=>open(g)}>Open</button></div>)}</div><div className="chat-area">{selected?<><div className="chat-title"><b>{selected.name}</b><button className="small-action" onClick={()=>open(selected)}><RefreshCw size={14}/> Refresh</button></div><div className="chat-messages">{messages.map(m=><div key={m.id} className={`chat-message ${m.sender_id===user.id?'mine':''}`}>{m.body}<small>{new Date(m.created_at).toLocaleString()}</small></div>)}</div><form className="send-row" onSubmit={send}><Field value={draft} onChange={setDraft} placeholder="Message this group…"/><button className="send-button"><Send size={17}/></button></form></>:<div className="empty-state"><Users size={30}/><b>Select a group</b><span>Join a group to participate in its chat.</span></div>}</div></div></Panel>}
+function FeaturePage({page,title,hint}:{page:Page;title:string;hint:string}){const I=navItems.find(x=>x.id===page)?.icon??UserRound;return <div className="feature-placeholder"><div className="feature-icon"><I size={28}/></div><span className="eyebrow">JK CONNECT FEATURE</span><h1>{title}</h1><p>{hint}. This feature will be developed in the next stage.</p><div className="planned-box"><ShieldCheck size={19}/><span><b>Coming in the next stage</b><small>We are building this carefully, with privacy and reliability in mind.</small></span></div></div>}
 export default App

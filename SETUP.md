@@ -79,3 +79,8 @@ After Netlify gives you your website URL:
 4. Anonymous messaging with abuse prevention, blocking and reporting.
 5. Groups, games and notifications.
 6. More thorough security checks and mobile testing.
+
+## Enable Messages, Anonymous Inbox, Friends and Groups
+After deploying the updated app, open Supabase **SQL Editor** and run the complete contents of `supabase/social_features.sql` once. This creates the additional tables and row-level security policies. Keep the existing profiles table and auth trigger from `schema.sql`.
+
+Notes: Private and group messages are currently stored as ordinary database text protected by Supabase authentication and row-level security; end-to-end encryption is NOT implemented in this release. Anonymous notes hide the sender's profile from the recipient, but are not guaranteed to be untraceable. Do not use anonymous notes for harassment, threats or sensitive information. Games are reserved for a later stage.
