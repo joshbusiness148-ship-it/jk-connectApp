@@ -104,30 +104,3 @@ Images are stored in public buckets so recipients can view them through image UR
 Story media uses public URLs for simple playback. Do not post private or sensitive media. Expired story rows/media are not automatically deleted by this starter; configure a scheduled cleanup if you want old files physically removed.
 
 The sign-in and registration password field now includes a show/hide control so a user can review their typed password before submitting.
-
-## Final group invite-link update
-
-After the existing database scripts have been run, also run `supabase/group-invite-links.sql` in the Supabase SQL Editor. This adds a unique invite code to every existing group and prepares new groups to receive one automatically.
-
-Members can create multiple groups, copy a group's invite link, and share it. A person who opens the link must sign in to JK Connect; the app then joins them to the matching group. Treat invite links as shareable access links and only share them with people you want in the group.
-
-## Database migration order
-
-For a fresh Supabase project, run these scripts in this order:
-
-1. `supabase/schema.sql`
-2. `supabase/social_features.sql`
-3. `supabase/member-media.sql`
-4. `supabase/friends-profile-upgrade.sql`
-5. `supabase/stories-feature.sql`
-6. `supabase/group-invite-links.sql`
-
-If you already ran the earlier scripts, do not rerun them just because this ZIP is new. Run only migrations you have not applied, especially `group-invite-links.sql` for group invitations.
-
-## Release review notes
-- The My Day screen has a visual refresh only; the existing stories tables, upload flow, likes, replies, expiry behavior, and storage bucket names are retained.
-- Group invitation URLs now open the Groups area directly when a visitor opens a URL containing `?join=...`.
-- Run `supabase/group-invite-links.sql` after `supabase/social_features.sql` before testing invitation links.
-- Current starter limitation: story media is stored in a public bucket for simple playback. Do not upload sensitive/private media. Story replies and likes are visible to signed-in members under the current policies.
-- Current starter limitation: story rows expire after 24 hours in queries, but uploaded media and expired database rows are not automatically physically deleted. Configure a trusted scheduled cleanup before a larger public launch.
-- Group discovery currently lists all groups to signed-in users, and the starter's membership policy permits signed-in users to join groups directly. Invite links are convenient, but they are not private access controls. Use a server-validated invite RPC and stricter RLS if private/invite-only groups are required.
