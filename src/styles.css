@@ -71,3 +71,9 @@
  .app-shell:has(.messages-layout.chat-open) .chat-messages{flex:1;min-height:0;overflow-y:auto;padding:12px 3px}
  .app-shell:has(.messages-layout.chat-open) .send-row{flex:0 0 auto;padding:9px 0 max(8px,env(safe-area-inset-bottom));background:transparent}
 }
+
+/* Composer controls stay inside the chat and never sit under the site footer. */
+.send-row{position:relative;z-index:3;background:var(--surface,#11172a);padding:10px 0 max(12px,env(safe-area-inset-bottom));}
+.media-menu-wrap{position:relative;flex:0 0 auto}.media-menu-trigger{min-height:40px}.media-menu{position:absolute;bottom:calc(100% + 8px);left:0;z-index:50;display:flex;flex-direction:column;gap:7px;padding:10px;background:var(--surface,#11172a);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px #0005}.media-menu label,.media-menu button{cursor:pointer}
+.message-selection-bar{display:flex;align-items:center;gap:8px;padding:7px 10px;background:#514ca022;border-bottom:1px solid var(--line);font-size:12px}.message-selected{outline:2px solid #8d82ff}.message-select{float:right;border:0;background:transparent;color:inherit;opacity:.65;font-size:14px;padding:0 0 3px 8px}.anonymous-friend-picker>div{display:flex;gap:8px;overflow-x:auto;padding:6px 0}.anonymous-friend-picker .person-row{min-width:130px;display:flex;align-items:center;gap:7px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.anonymous-friend-picker .person-row.active{border-color:#8175ff}.anonymous-friend-picker .mini-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+@media(max-width:680px){.send-row{padding-bottom:max(18px,env(safe-area-inset-bottom))}.media-menu{left:auto;right:0}.chat-area{padding-bottom:max(14px,env(safe-area-inset-bottom))}}
