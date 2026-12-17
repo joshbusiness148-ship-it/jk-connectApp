@@ -104,3 +104,28 @@ create policy "group members send messages" on public.group_messages for insert 
 create index if not exists messages_conversation_created_idx on public.messages(conversation_id,created_at);
 create index if not exists group_messages_group_created_idx on public.group_messages(group_id,created_at);
 create index if not exists anonymous_recipient_created_idx on public.anonymous_messages(recipient_id,created_at desc);
+
+-- Games: lightweight asynchronous match invitations.
+create table if not exists public.game_challenges (
+ id uuid primary key default gen_random_uuid(),
+ challenger_id uuid not null references auth.users(id) on delete cascade,
+ opponent_id uuid not null references auth.users(id) on delete cascade,
+ game_type text not null default 'cyber-quiz' check (game_type in ('cyber-quiz','word-scramble')),
+ status text not null default 'pending' check (status in ('pending','accepted','declined','completed')),
+ challenger_score integer,
+ opponent_score integer,
+ created_at timestamptz not null default now(),
+ check(challenger_id <> opponent_id)
+);
+alter table public.game_challenges enable row level security;
+drop policy if exists "participants read game challenges" on public.game_challenges;
+create policy "participants read game challenges" on public.game_challenges for select to authenticated
+ using(auth.uid()=challenger_id or auth.uid()=opponent_id);
+drop policy if exists "users create own game challenges" on public.game_challenges;
+create policy "users create own game challenges" on public.game_challenges for insert to authenticated
+ with check(auth.uid()=challenger_id and challenger_id<>opponent_id);
+drop policy if exists "opponent responds to game challenge" on public.game_challenges;
+create policy "opponent responds to game challenge" on public.game_challenges for update to authenticated
+ using(auth.uid()=opponent_id) with check(auth.uid()=opponent_id);
+create index if not exists game_challenges_participants_created_idx
+ on public.game_challenges(challenger_id,opponent_id,created_at desc);

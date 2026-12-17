@@ -84,3 +84,7 @@ After Netlify gives you your website URL:
 After deploying the updated app, open Supabase **SQL Editor** and run the complete contents of `supabase/social_features.sql` once. This creates the additional tables and row-level security policies. Keep the existing profiles table and auth trigger from `schema.sql`.
 
 Notes: Private and group messages are currently stored as ordinary database text protected by Supabase authentication and row-level security; end-to-end encryption is NOT implemented in this release. Anonymous notes hide the sender's profile from the recipient, but are not guaranteed to be untraceable. Do not use anonymous notes for harassment, threats or sensitive information. Games are reserved for a later stage.
+
+## Settings and Games update
+The app now includes editable profile settings (name, username, bio), email-change request and password update, plus a local cybersecurity quiz and word scramble. Friend match invitations use the `game_challenges` table.
+After uploading this version, run the updated `supabase/social_features.sql` once in the Supabase SQL Editor. This adds the game challenge table and policies. The quiz and word scramble are playable locally; match invitations are asynchronous invitations and do not yet provide live synchronized gameplay or automatic score submission.
