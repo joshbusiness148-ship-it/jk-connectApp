@@ -97,3 +97,6 @@ Images are stored in public buckets so recipients can view them through image UR
 
 ### Fix Friends page: permission denied for table friend_requests
 If the Friends page displays `permission denied for table friend_requests`, open Supabase Dashboard → SQL Editor, paste and run the contents of `supabase/friend-requests-permissions-fix.sql`, then sign out and sign back in to JK Connect and refresh Friends. This grants the authenticated role the required table privileges while keeping row-level security enabled and limiting access to requests where the signed-in user is sender or receiver.
+
+## Complete database permissions repair (required for this release)
+If any page reports `permission denied for table ...`, do not run only the old friend-request patch. After `schema.sql`, `social_features.sql`, and `member-media.sql` have been run, run `supabase/permissions-complete-fix.sql` in Supabase SQL Editor. It applies authenticated-role table grants and the corresponding RLS policies for profiles, friend requests, private conversations/messages, anonymous inbox, groups/group messages, and game challenges. See `START-HERE-PERMISSIONS.md` for the exact sequence and two-account test checklist.
