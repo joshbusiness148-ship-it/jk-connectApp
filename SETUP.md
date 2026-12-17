@@ -95,12 +95,8 @@ After deploying this version, run `supabase/member-media.sql` in Supabase SQL Ed
 
 Images are stored in public buckets so recipients can view them through image URLs; do not send sensitive/private images. The directory requires each member to have a row in `profiles`; the existing auth trigger creates this row for new signups. Existing accounts without a profile row may need a profile created before they appear.
 
-## My Day / Stories feature (December 2026)
-1. Open Supabase Dashboard → SQL Editor.
-2. Run `supabase/stories-feature.sql` after the existing schema/social/media migrations.
-3. The migration creates the `stories`, `story_likes`, and `story_replies` tables and the `jk-stories` Storage bucket/policies.
-4. Deploy the updated project. Signed-in members can post image/video stories (up to 50 MB), like stories, and reply with text or emojis. Stories are filtered to expire after 24 hours.
+### Fix Friends page: permission denied for table friend_requests
+If the Friends page displays `permission denied for table friend_requests`, open Supabase Dashboard → SQL Editor, paste and run the contents of `supabase/friend-requests-permissions-fix.sql`, then sign out and sign back in to JK Connect and refresh Friends. This grants the authenticated role the required table privileges while keeping row-level security enabled and limiting access to requests where the signed-in user is sender or receiver.
 
-Story media uses public URLs for simple playback. Do not post private or sensitive media. Expired story rows/media are not automatically deleted by this starter; configure a scheduled cleanup if you want old files physically removed.
-
-The sign-in and registration password field now includes a show/hide control so a user can review their typed password before submitting.
+## Complete database permissions repair (required for this release)
+If any page reports `permission denied for table ...`, do not run only the old friend-request patch. After `schema.sql`, `social_features.sql`, and `member-media.sql` have been run, run `supabase/permissions-complete-fix.sql` in Supabase SQL Editor. It applies authenticated-role table grants and the corresponding RLS policies for profiles, friend requests, private conversations/messages, anonymous inbox, groups/group messages, and game challenges. See `START-HERE-PERMISSIONS.md` for the exact sequence and two-account test checklist.
