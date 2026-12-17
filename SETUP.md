@@ -88,3 +88,9 @@ Notes: Private and group messages are currently stored as ordinary database text
 ## Settings and Games update
 The app now includes editable profile settings (name, username, bio), email-change request and password update, plus a local cybersecurity quiz and word scramble. Friend match invitations use the `game_challenges` table.
 After uploading this version, run the updated `supabase/social_features.sql` once in the Supabase SQL Editor. This adds the game challenge table and policies. The quiz and word scramble are playable locally; match invitations are asynchronous invitations and do not yet provide live synchronized gameplay or automatic score submission.
+
+
+## Member directory and media update
+After deploying this version, run `supabase/member-media.sql` in Supabase SQL Editor. It adds the profile-photo field, message image field, and public image buckets with authenticated upload policies. The Friends page now includes an All Members directory (up to 200 newest profiles per load), My Friends, and Requests. Settings lets each user upload a profile picture. Private chats support image attachments.
+
+Images are stored in public buckets so recipients can view them through image URLs; do not send sensitive/private images. The directory requires each member to have a row in `profiles`; the existing auth trigger creates this row for new signups. Existing accounts without a profile row may need a profile created before they appear.
