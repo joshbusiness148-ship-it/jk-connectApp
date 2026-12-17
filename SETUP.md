@@ -123,3 +123,11 @@ For a fresh Supabase project, run these scripts in this order:
 6. `supabase/group-invite-links.sql`
 
 If you already ran the earlier scripts, do not rerun them just because this ZIP is new. Run only migrations you have not applied, especially `group-invite-links.sql` for group invitations.
+
+## Release review notes
+- The My Day screen has a visual refresh only; the existing stories tables, upload flow, likes, replies, expiry behavior, and storage bucket names are retained.
+- Group invitation URLs now open the Groups area directly when a visitor opens a URL containing `?join=...`.
+- Run `supabase/group-invite-links.sql` after `supabase/social_features.sql` before testing invitation links.
+- Current starter limitation: story media is stored in a public bucket for simple playback. Do not upload sensitive/private media. Story replies and likes are visible to signed-in members under the current policies.
+- Current starter limitation: story rows expire after 24 hours in queries, but uploaded media and expired database rows are not automatically physically deleted. Configure a trusted scheduled cleanup before a larger public launch.
+- Group discovery currently lists all groups to signed-in users, and the starter's membership policy permits signed-in users to join groups directly. Invite links are convenient, but they are not private access controls. Use a server-validated invite RPC and stricter RLS if private/invite-only groups are required.
