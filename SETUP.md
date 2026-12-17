@@ -95,8 +95,31 @@ After deploying this version, run `supabase/member-media.sql` in Supabase SQL Ed
 
 Images are stored in public buckets so recipients can view them through image URLs; do not send sensitive/private images. The directory requires each member to have a row in `profiles`; the existing auth trigger creates this row for new signups. Existing accounts without a profile row may need a profile created before they appear.
 
-### Fix Friends page: permission denied for table friend_requests
-If the Friends page displays `permission denied for table friend_requests`, open Supabase Dashboard → SQL Editor, paste and run the contents of `supabase/friend-requests-permissions-fix.sql`, then sign out and sign back in to JK Connect and refresh Friends. This grants the authenticated role the required table privileges while keeping row-level security enabled and limiting access to requests where the signed-in user is sender or receiver.
+## My Day / Stories feature (December 2026)
+1. Open Supabase Dashboard → SQL Editor.
+2. Run `supabase/stories-feature.sql` after the existing schema/social/media migrations.
+3. The migration creates the `stories`, `story_likes`, and `story_replies` tables and the `jk-stories` Storage bucket/policies.
+4. Deploy the updated project. Signed-in members can post image/video stories (up to 50 MB), like stories, and reply with text or emojis. Stories are filtered to expire after 24 hours.
 
-## Complete database permissions repair (required for this release)
-If any page reports `permission denied for table ...`, do not run only the old friend-request patch. After `schema.sql`, `social_features.sql`, and `member-media.sql` have been run, run `supabase/permissions-complete-fix.sql` in Supabase SQL Editor. It applies authenticated-role table grants and the corresponding RLS policies for profiles, friend requests, private conversations/messages, anonymous inbox, groups/group messages, and game challenges. See `START-HERE-PERMISSIONS.md` for the exact sequence and two-account test checklist.
+Story media uses public URLs for simple playback. Do not post private or sensitive media. Expired story rows/media are not automatically deleted by this starter; configure a scheduled cleanup if you want old files physically removed.
+
+The sign-in and registration password field now includes a show/hide control so a user can review their typed password before submitting.
+
+## Final group invite-link update
+
+After the existing database scripts have been run, also run `supabase/group-invite-links.sql` in the Supabase SQL Editor. This adds a unique invite code to every existing group and prepares new groups to receive one automatically.
+
+Members can create multiple groups, copy a group's invite link, and share it. A person who opens the link must sign in to JK Connect; the app then joins them to the matching group. Treat invite links as shareable access links and only share them with people you want in the group.
+
+## Database migration order
+
+For a fresh Supabase project, run these scripts in this order:
+
+1. `supabase/schema.sql`
+2. `supabase/social_features.sql`
+3. `supabase/member-media.sql`
+4. `supabase/friends-profile-upgrade.sql`
+5. `supabase/stories-feature.sql`
+6. `supabase/group-invite-links.sql`
+
+If you already ran the earlier scripts, do not rerun them just because this ZIP is new. Run only migrations you have not applied, especially `group-invite-links.sql` for group invitations.
