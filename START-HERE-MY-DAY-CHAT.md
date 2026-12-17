@@ -26,3 +26,18 @@ LIMITS / HONEST STATUS
 - Voice notes/audio recording are not included in this update.
 - Google Drive is not directly used as Supabase Storage. Keep Supabase Storage for now; Drive integration would require a separate secure backend/OAuth flow and is not necessary for this first class release.
 - Run npm install, then npm run build before publishing. A successful ZIP check is not the same as a verified production build.
+
+## December 2026: My Day + voice notes upgrade
+
+Before deploying this version, run `supabase/my-day-voice-upgrade.sql` in Supabase SQL Editor. This adds the My Day music URL and message voice-note URL columns, enables owner caption edits, and allows supported audio formats in the existing storage buckets.
+
+New interface changes:
+- Your own My Day posts now appear in a separate **Your posts** circle.
+- Open a person's circle to view their posts in sequence; swipe left/right or use the arrows to move between posts.
+- Owners can edit captions and delete their own active posts.
+- A post can include an optional audio/music file alongside a photo or video.
+- Private chats support recording a voice note (up to 60 seconds) and sending it as an audio attachment.
+- On phones, Messages fills the screen below the top app bar; selecting a friend opens the full chat, and the back arrow returns to the friend list.
+- Password settings include a show/hide control.
+
+Audio/video uploads use Supabase Storage. Check the project's storage limits and test with small files first. The project does not stream live calls; voice notes are recorded clips.
