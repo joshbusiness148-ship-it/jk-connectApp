@@ -94,3 +94,6 @@ After uploading this version, run the updated `supabase/social_features.sql` onc
 After deploying this version, run `supabase/member-media.sql` in Supabase SQL Editor. It adds the profile-photo field, message image field, and public image buckets with authenticated upload policies. The Friends page now includes an All Members directory (up to 200 newest profiles per load), My Friends, and Requests. Settings lets each user upload a profile picture. Private chats support image attachments.
 
 Images are stored in public buckets so recipients can view them through image URLs; do not send sensitive/private images. The directory requires each member to have a row in `profiles`; the existing auth trigger creates this row for new signups. Existing accounts without a profile row may need a profile created before they appear.
+
+### Fix Friends page: permission denied for table friend_requests
+If the Friends page displays `permission denied for table friend_requests`, open Supabase Dashboard → SQL Editor, paste and run the contents of `supabase/friend-requests-permissions-fix.sql`, then sign out and sign back in to JK Connect and refresh Friends. This grants the authenticated role the required table privileges while keeping row-level security enabled and limiting access to requests where the signed-in user is sender or receiver.
