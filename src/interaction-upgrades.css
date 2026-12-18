@@ -46,3 +46,33 @@
 
 .myday-ring video{width:100%;height:100%;border-radius:50%;object-fit:cover}
 .chat-message:has(.jk-voice-player){min-width:min(260px,90%)}
+
+/* Chat list takes the full available area before a conversation is opened. */
+.messages-layout:not(.chat-open){grid-template-columns:minmax(0,1fr);min-height:0!important;flex:1;overflow:hidden}
+.messages-layout:not(.chat-open) .friends-chat-list{max-height:none!important;min-height:0!important;overflow-y:auto;overflow-x:hidden;width:100%;height:100%;background-color:var(--panel);padding:10px}
+.app-shell .page-content:has(.messages-layout:not(.chat-open)) .social-panel{display:flex;flex-direction:column;min-height:0;height:calc(100dvh - 110px);overflow:hidden}
+.app-shell .page-content:has(.messages-layout:not(.chat-open)) .social-heading{flex-shrink:0;padding-block:0;margin-bottom:8px}
+.app-shell .page-content:has(.messages-layout:not(.chat-open)) .social-heading .eyebrow,.app-shell .page-content:has(.messages-layout:not(.chat-open)) .social-heading p:empty{display:none}
+.app-shell .page-content:has(.messages-layout:not(.chat-open)) .wa-section-tabs{flex-shrink:0;margin-bottom:8px}
+.jk-chat-list-header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}
+.jk-chat-list-header h3{margin:0!important}
+.jk-chat-list-actions{display:flex;gap:7px;align-items:center}
+.jk-list-icon{display:grid;place-items:center;width:39px;height:39px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:inherit;flex-shrink:0;cursor:pointer}
+.jk-find-friends{background:#8275f1;color:white;border-color:#8275f1}
+.jk-wallpaper-menu{position:relative;display:inline-flex;flex-shrink:0;z-index:4}
+.jk-wallpaper-options{position:absolute;right:0;top:calc(100% + 6px);width:155px;padding:5px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 8px 25px #0005;z-index:12}
+.jk-wallpaper-options button{display:block;text-align:left;width:100%;padding:11px 9px;background:transparent;border:0;color:inherit;cursor:pointer}
+.messages-layout [data-wallpaper="true"]{background-image:linear-gradient(var(--jk-wallpaper-shade,#101629c2),var(--jk-wallpaper-shade,#101629c2)),var(--jk-wallpaper)!important;background-position:center!important;background-size:cover!important;background-repeat:no-repeat!important}
+[data-theme="light"] .messages-layout [data-wallpaper="true"],.light .messages-layout [data-wallpaper="true"]{--jk-wallpaper-shade:#ffffffb5}
+.messages-layout [data-wallpaper="true"] .wa-contact{background:var(--panel);opacity:.93}
+@media(max-width:680px){.app-shell .page-content:has(.messages-layout:not(.chat-open)) .social-panel{height:calc(100dvh - 140px - env(safe-area-inset-bottom));padding:9px!important}.messages-layout:not(.chat-open) .friends-chat-list{max-height:none!important;padding:8px}.messages-layout:not(.chat-open) .wa-contact{min-height:54px}.chat-title .jk-list-icon{width:32px;height:36px}.chat-title .chat-tools{gap:3px;flex-wrap:nowrap}.chat-title .chat-tools .small-action{padding:7px}.chat-title .chat-tools .small-action:last-child{font-size:0}}
+
+.jk-voice-draft{flex-shrink:0;align-items:center;flex-wrap:wrap}
+.jk-voice-draft .jk-voice-draft-heading{flex:1 1 100%;display:flex;justify-content:space-between;gap:7px}
+.jk-voice-draft .jk-voice-track .jk-voice-draft-heading{flex-basis:auto}
+.jk-voice-draft .jk-voice-player{flex:1 1 145px}
+.jk-voice-draft .jk-voice-stop,.jk-voice-draft .jk-voice-discard,.jk-voice-draft .preview-play{width:auto;min-width:46px;height:44px;border-radius:12px;padding:5px 8px;display:flex;flex-direction:column;justify-content:center;gap:2px;font-size:10px}
+.jk-voice-draft .jk-wave{height:38px}
+.jk-wave.live i{opacity:1;color:#b7a6ff}
+.jk-level-status{font-size:10px;color:var(--muted);line-height:1.2}
+@media(max-width:400px){.jk-voice-draft .jk-record-indicator{display:none}.jk-voice-draft .jk-voice-track{min-width:90px}.jk-voice-draft .jk-voice-stop,.jk-voice-draft .jk-voice-discard{min-width:43px;padding:5px}}

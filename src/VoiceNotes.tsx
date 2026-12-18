@@ -22,7 +22,7 @@ async function readWave(url:string){
     return waveform(peaks)
   }finally{void ctx.close().catch(()=>{})}
 }
-export function VoicePlayer({src,bars=[],duration:hint=0,label='Voice message'}:{src:string;bars?:number[];duration?:number;label?:string}){
+export function VoicePlayer({src,bars=[],duration:hint=0,label='Voice message',preview=false}:{src:string;bars?:number[];duration?:number;label?:string;preview?:boolean}){
   const audio=useRef<HTMLAudioElement|null>(null),loaded=useRef(false),alive=useRef(true)
   const [playing,setPlaying]=useState(false),[at,setAt]=useState(0),[duration,setDuration]=useState(hint),[decoded,setDecoded]=useState<number[]>([]),[issue,setIssue]=useState('')
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;audio.current?.pause()}},[])
@@ -34,7 +34,7 @@ export function VoicePlayer({src,bars=[],duration:hint=0,label='Voice message'}:
   const total=duration||hint
   return <div className="jk-voice-player" aria-label={label}>
     <audio ref={audio} src={src} preload="metadata" onLoadedMetadata={time} onDurationChange={time} onTimeUpdate={time} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>{setPlaying(false);setAt(0);if(audio.current)audio.current.currentTime=0}}/>
-    <button className="jk-voice-play" type="button" aria-label={playing?'Pause audio':'Play audio'} onClick={()=>void toggle()}>{playing?<Pause size={20}/>:<Play size={20}/>}</button>
+    <button className={`jk-voice-play ${preview?"preview-play":""}`} type="button" aria-label={playing?'Pause audio':'Play audio'} onClick={()=>void toggle()}>{playing?<Pause size={20}/>:<Play size={20}/>} {preview&&<span>{playing?'Pause':'Play'}</span>}</button>
     <div className="jk-voice-track"><div className="jk-wave-seek"><Wave bars={bars.length?bars:decoded} progress={total?at/total:0}/><input type="range" aria-label="Seek audio" min={0} max={total||1} step=".1" value={Math.min(at,total||1)} disabled={!total} onChange={e=>{const a=audio.current;if(a){a.currentTime=Number(e.target.value);setAt(a.currentTime)}}}/></div><div className="jk-voice-duration"><span>{formatAudioTime(at)}</span><span>{total?formatAudioTime(total):'Voice note'}</span></div></div>
     {issue&&<small role="alert">{issue}</small>}
   </div>
@@ -42,11 +42,11 @@ export function VoicePlayer({src,bars=[],duration:hint=0,label='Voice message'}:
 export function VoiceDraft({voice,disabled}:{voice:ReturnType<typeof useVoiceDraft>;disabled:boolean}){
   if(voice.phase==='idle')return null
   return <section className="jk-voice-draft" aria-label="Voice note recording">
-    {voice.phase==='preview'?<><div className="jk-voice-draft-heading">Voice note <small>Listen before sending</small></div><VoicePlayer key={voice.url} src={voice.url} bars={voice.bars} duration={voice.seconds} label="Preview voice note"/><button className="jk-voice-discard" disabled={disabled} type="button" onClick={voice.clear} aria-label="Discard voice note"><Trash2 size={18}/></button></>:<>
+    {voice.phase==='preview'?<><div className="jk-voice-draft-heading">Voice note <small>Listen before sending</small></div><VoicePlayer key={voice.url} src={voice.url} bars={voice.bars} duration={voice.seconds} label="Preview voice note" preview/><button className="jk-voice-discard" disabled={disabled} type="button" onClick={voice.clear} aria-label="Discard voice note"><Trash2 size={18}/><span>Delete</span></button></>:<>
       <span className={`jk-record-indicator ${voice.phase==='recording'?'recording':''}`}><Mic size={19}/></span>
-      <div className="jk-voice-track"><span className="jk-voice-draft-heading">{voice.phase==='requesting'?'Allow microphone access':voice.phase==='finishing'?'Preparing preview…':'Recording'} <small>{formatAudioTime(voice.seconds)}</small></span><Wave bars={voice.bars} live/></div>
-      {voice.phase==='recording'&&<button className="jk-voice-stop" type="button" onClick={voice.stop} aria-label="Stop and preview recording"><Square size={17}/></button>}
-      <button className="jk-voice-discard" type="button" onClick={voice.clear} aria-label="Cancel recording"><X size={20}/></button>
+      <div className="jk-voice-track"><span className="jk-voice-draft-heading">{voice.phase==='requesting'?'Allow microphone access':voice.phase==='finishing'?'Preparing preview…':'Recording'} <small>{formatAudioTime(voice.seconds)}</small></span><Wave bars={voice.bars} live/>{voice.phase==='recording'&&!voice.waveReady&&<small className="jk-level-status">Recording · microphone level not available yet</small>}</div>
+      {voice.phase==='recording'&&<button className="jk-voice-stop" type="button" onClick={voice.stop} aria-label="Stop and preview recording"><Square size={17}/><span>Stop</span></button>}
+      <button className="jk-voice-discard" type="button" onClick={voice.clear} aria-label="Cancel recording"><X size={20}/><span>Cancel</span></button>
     </>}
   </section>
 }

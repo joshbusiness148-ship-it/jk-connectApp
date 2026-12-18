@@ -3,10 +3,11 @@ import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { User } from '@supabase/supabase-js'
 import type { Room, RemoteTrack } from 'livekit-client'
-import { Phone, PhoneIncoming, PhoneOutgoing, PhoneMissed, PhoneOff, Video, VideoOff, Mic, MicOff, Volume2, RefreshCw, Search, X, UserRound, SwitchCamera, Maximize2, Minimize2 } from 'lucide-react'
+import { Phone, PhoneIncoming, PhoneOutgoing, PhoneMissed, PhoneOff, Video, VideoOff, Mic, MicOff, Volume2, RefreshCw, Search, X, UserRound, SwitchCamera, Maximize2, Minimize2, Trash2 } from 'lucide-react'
 import { supabase } from './lib/supabase'
-import { cameraFacing, flipVideoTrack } from './lib/callCamera'
+import { cameraFacing, flipVideoTrack, acquireCamera, cameraError, oppositeCamera } from './lib/callCamera'
 import type { CameraFacing } from './lib/callCamera'
+import { callHistoryRequest } from './lib/callHistory'
 import './calling.css'
 
 type CallKind = 'audio' | 'video'
@@ -19,6 +20,7 @@ type CallingContextType = {
   nameFor: (id: string) => string; refresh: () => Promise<void>
   enableSound: () => Promise<void>; soundReady: boolean
   busy: boolean; issue: string; loading: boolean
+  hiddenCallIds: Set<string>; hideMissedCalls: (ids:string[])=>Promise<void>; hiding: boolean
 }
 const CallingContext = createContext<CallingContextType | null>(null)
 export function useCalling() {
@@ -61,6 +63,7 @@ export function ChatCallEvent({call,contact}:{call:CallRecord;contact:Contact}){
   return <div className={`jk-chat-call-event ${missed?'missed':''}`} role="group" aria-label={label}>
     <span className="jk-chat-call-icon">{missed?<PhoneMissed size={20}/>:call.call_type==='video'?<Video size={20}/>:direction==='Outgoing'?<PhoneOutgoing size={20}/>:<PhoneIncoming size={20}/>}</span>
     <span className="jk-chat-call-copy"><strong>{label}</strong><small>{new Date(call.created_at).toLocaleString()}</small></span>
+    {missed&&<button className="jk-call-icon jk-delete-call" type="button" disabled={context.hiding} aria-label="Delete missed call" title="Delete missed call" onClick={()=>void context.hideMissedCalls([call.id])}><Trash2 size={16}/></button>}
     <button className="jk-call-icon" type="button" disabled={context.busy} aria-label={'Call '+displayName(contact)+' back'} onClick={()=>void context.startCall(contact,call.call_type)}>{call.call_type==='video'?<Video size={17}/>:<Phone size={17}/>}</button>
   </div>
 }
@@ -68,7 +71,7 @@ export function ChatCallEvent({call,contact}:{call:CallRecord;contact:Contact}){
 // The existing RLS rules limit rows to the two call participants. The global
 // live list merges in new statuses immediately; query older calls for this peer.
 export function useChatCallHistory(peerId:string|null){
-  const {calls,userId}=useCalling()
+  const {calls,userId,hiddenCallIds}=useCalling()
   const [archive,setArchive]=useState<{peer:string;rows:CallRecord[]}>({peer:'',rows:[]})
   useEffect(()=>{
     if(!peerId||!supabase)return
@@ -87,7 +90,7 @@ export function useChatCallHistory(peerId:string|null){
   const records=new Map<string,CallRecord>()
   if(archive.peer===peerId)for(const c of archive.rows)if(between(c,userId,peerId))records.set(c.id,c)
   for(const c of calls)if(between(c,userId,peerId))records.set(c.id,c)
-  return [...records.values()].filter(c=>!pending(c)||effectiveMissed(c)).sort((a,b)=>time(a.created_at)-time(b.created_at))
+  return [...records.values()].filter(c=>!hiddenCallIds.has(c.id)&&(!pending(c)||effectiveMissed(c))).sort((a,b)=>time(a.created_at)-time(b.created_at))
 }
 
 function Avatar({ person }: { person?: Contact }) {
@@ -99,6 +102,24 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
   const [contacts, setContacts] = useState<Contact[]>([])
   const [profiles, setProfiles] = useState<Record<string, Contact>>({})
   const [calls, setCalls] = useState<CallRecord[]>([])
+  const [hiddenCallIds,setHiddenCallIds]=useState<Set<string>>(new Set())
+  const [hiding,setHiding]=useState(false)
+  const hidingRef=useRef(false)
+  useEffect(()=>{
+    let live=true
+    const load=()=>void callHistoryRequest({action:'list'}).then(ids=>{if(live)setHiddenCallIds(prev=>new Set([...prev,...ids]))}).catch(()=>{})
+    load();window.addEventListener('focus',load)
+    return()=>{live=false;window.removeEventListener('focus',load)}
+  },[user.id])
+  async function hideMissedCalls(ids:string[]){
+    if(hidingRef.current||!ids.length)return
+    hidingRef.current=true;setHiding(true)
+    try{
+      const removed=await callHistoryRequest({action:'hide',ids})
+      setHiddenCallIds(prev=>new Set([...prev,...removed]))
+    }catch(e){setIssue(errorText(e))}
+    finally{hidingRef.current=false;setHiding(false)}
+  }
   const [activeId, setActiveId] = useState<string | null>(null)
   const [starting, setStarting] = useState<{person:Contact;kind:CallKind}|null>(null)
   const [issue, setIssue] = useState('')
@@ -306,6 +327,23 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
     finally {busyRef.current=false;if(mounted.current){setBusy(false);setStarting(null)}}
   }
 
+  async function enableCamera(room:Room,facing:CameraFacing,current:()=>boolean){
+    if(!navigator.mediaDevices?.getUserMedia)throw new DOMException('Camera access unavailable','NotAllowedError')
+    const native=await acquireCamera(facing,options=>navigator.mediaDevices.getUserMedia(options),current)
+    let published=false
+    try{
+      const lk=await import('livekit-client')
+      if(!current())return
+      const track=new lk.LocalVideoTrack(native,undefined,false)
+      const publication=await room.localParticipant.publishTrack(track,{source:lk.Track.Source.Camera,videoCodec:'vp8',simulcast:false})
+      published=true
+      if(!current()){await room.localParticipant.unpublishTrack(track,true).catch(()=>{});return}
+      if(!publication.videoTrack)throw Error('Camera publication missing')
+      if(localRef.current){track.attach(localRef.current);void localRef.current.play().catch(()=>{})}
+      setCameraDirection(cameraFacing(native.getSettings(),native.label)||facing)
+      setCameraOn(true);setMediaIssue('')
+    }finally{if(!published)native.stop()}
+  }
   async function connect(call:CallRecord){
     if(!mounted.current||roomRef.current||roomCall.current||recordRef.current?.id!==call.id||call.status!=='accepted')return
     const attempt=++generation.current
@@ -416,14 +454,8 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
           const operation=Symbol()
           cameraOperation.current=operation;setCameraBusy(true)
           try{
-            const publication=await room.localParticipant.setCameraEnabled(true,{facingMode:'user'})
-            if(!current()){await room.disconnect(true);return}
-            const track=publication?.videoTrack
-            if(!track)throw new Error('Camera not available')
-            if(localRef.current)track.attach(localRef.current)
-            setCameraDirection(cameraFacing(track.mediaStreamTrack.getSettings(),track.mediaStreamTrack.label)||'user')
-            setCameraOn(true)
-          }catch(e){if(current()){setCameraOn(false);setMediaIssue('Camera unavailable. You can continue with voice.')}}
+            await enableCamera(room,'user',()=>current()&&cameraOperation.current===operation)
+          }catch(e){if(current()){setCameraOn(false);setMediaIssue(cameraError(e))}}
           finally{if(cameraOperation.current===operation){cameraOperation.current=null;if(current())setCameraBusy(false)}}
         }
         if(current())onParticipant()
@@ -483,26 +515,24 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
     const operation=Symbol();cameraOperation.current=operation;setCameraBusy(true);setMediaIssue('')
     const current=()=>roomRef.current===room&&cameraOperation.current===operation
     try{
-      const publication=await room.localParticipant.setCameraEnabled(!cameraOn,{facingMode:cameraDirection})
-      if(!current())return
-      const track=publication?.videoTrack
       if(cameraOn){
-        if(localRef.current){track?.detach(localRef.current);localRef.current.srcObject=null}
+        const track=room.localParticipant.getTrackPublication('camera' as import('livekit-client').Track.Source)?.videoTrack
+        if(track){if(localRef.current)track.detach(localRef.current);await room.localParticipant.unpublishTrack(track,true)}
+        if(!current())return
+        if(localRef.current)localRef.current.srcObject=null
         setCameraOn(false)
       }else{
-        if(!track)throw new Error('Camera not available')
-        if(localRef.current)track.attach(localRef.current)
-        setCameraDirection(cameraFacing(track.mediaStreamTrack.getSettings(),track.mediaStreamTrack.label)||cameraDirection)
-        setCameraOn(true)
+        await enableCamera(room,cameraDirection,current)
       }
-    }catch{if(current())setMediaIssue('Camera unavailable. Check your camera permissions and try again.')}
+    }catch(e){if(current())setMediaIssue(cameraError(e))}
     finally{if(current()){cameraOperation.current=null;setCameraBusy(false)}}
   }
   async function switchCamera(){
-    const room=roomRef.current;if(!room||!cameraOn||cameraOperation.current||recordRef.current?.call_type!=='video')return
+    const room=roomRef.current;if(!room||cameraOperation.current||recordRef.current?.call_type!=='video')return
     const operation=Symbol();cameraOperation.current=operation;setCameraBusy(true);setMediaIssue('')
     const current=()=>roomRef.current===room&&cameraOperation.current===operation
     try{
+      if(!cameraOn){const wanted=oppositeCamera(cameraDirection);setCameraDirection(wanted);await enableCamera(room,wanted,current);return}
       const lk=await import('livekit-client')
       if(!current())return
       const track=room.localParticipant.getTrackPublication(lk.Track.Source.Camera)?.videoTrack
@@ -521,7 +551,7 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
         if(localRef.current){track.detach(localRef.current);localRef.current.srcObject=null}
         setCameraOn(false);setMediaIssue('Could not switch cameras. Tap Camera on to try again.')
       }
-    }catch{if(current())setMediaIssue('Could not switch cameras. Please try again.')}
+    }catch(e){if(current())setMediaIssue(cameraError(e))}
     finally{if(current()){cameraOperation.current=null;setCameraBusy(false)}}
   }
   const nameFor=(id:string)=>displayName(profiles[id]||savedContacts.current[id])
@@ -532,6 +562,8 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
   const showModal=!!active||!!starting
   const videoActive=video&&active?.status==='accepted'
   const showRemoteVideo=videoActive&&remoteVideo
+  const showLocalVideo=videoActive&&cameraOn
+  const controlsReady=!!roomRef.current&&mediaState!=='connecting'&&mediaState!=='failed'
   useEffect(()=>{
     if(!showModal)return
     const previous=document.activeElement
@@ -543,9 +575,9 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
       if(previous instanceof HTMLElement&&previous.isConnected)previous.focus({preventScroll:true})
     }
   },[showModal])
-  return <CallingContext.Provider value={{startCall,contacts,calls,userId:user.id,nameFor,refresh,enableSound,soundReady,busy:busy||!!active||!!starting,issue,loading}}>
+  return <CallingContext.Provider value={{startCall,contacts,calls:calls.filter(c=>!hiddenCallIds.has(c.id)),userId:user.id,nameFor,refresh,enableSound,soundReady,busy:busy||!!active||!!starting,issue,loading,hiddenCallIds,hideMissedCalls,hiding}}>
     {children}
-    {showModal&&createPortal(<div className="jk-call-overlay"><section ref={dialogRef} tabIndex={-1} className={`jk-call-dialog ${videoActive?'video-call':''} ${showRemoteVideo?'has-remote-video':''}`} role="dialog" aria-modal="true" aria-label={incoming?'Incoming call':'JK Connect call'} onKeyDown={e=>{
+    {showModal&&createPortal(<div className="jk-call-overlay"><section ref={dialogRef} tabIndex={-1} className={`jk-call-dialog ${videoActive?'video-call':''} ${showRemoteVideo?'has-remote-video':''} ${showLocalVideo?'has-local-video':''}`} role="dialog" aria-modal="true" aria-label={incoming?'Incoming call':'JK Connect call'} onKeyDown={e=>{
         if(e.key!=='Tab')return
         const buttons=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
         if(!buttons.length){e.preventDefault();return}
@@ -565,7 +597,7 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
       </div>
       <div className="jk-call-actions">
         {active?.status==='ringing'&&incoming&&<button disabled={busy} className="jk-call-control answer" onClick={()=>void answer(active)}><PhoneIncoming/><span>Answer</span></button>}
-        {active?.status==='accepted'&&roomRef.current&&<><button className="jk-call-control" onClick={()=>void toggleMic()} aria-label={micOn?'Mute microphone':'Unmute microphone'}>{micOn?<Mic/>:<MicOff/>}<span>{micOn?'Mute':'Unmute'}</span></button>{video&&<><button disabled={cameraBusy||mediaState==='connecting'} className="jk-call-control" onClick={()=>void toggleCamera()} aria-label={cameraOn?'Turn camera off':'Turn camera on'}>{cameraOn?<Video/>:<VideoOff/>}<span>{cameraOn?'Camera off':'Camera on'}</span></button><button disabled={!cameraOn||cameraBusy} className="jk-call-control" onClick={()=>void switchCamera()} aria-label="Switch front or back camera"><SwitchCamera/><span>{cameraBusy?'Please wait':'Flip camera'}</span></button></>}</>}
+        {active?.status==='accepted'&&<><button disabled={!controlsReady} className="jk-call-control" onClick={()=>void toggleMic()} aria-label={micOn?'Mute microphone':'Unmute microphone'}>{micOn?<Mic/>:<MicOff/>}<span>{micOn?'Mute':'Unmute'}</span></button>{video&&<><button disabled={cameraBusy||!controlsReady} className="jk-call-control" onClick={()=>void toggleCamera()} aria-label={cameraOn?'Turn camera off':'Turn camera on'}>{cameraOn?<Video/>:<VideoOff/>}<span>{cameraOn?'Camera off':'Camera on'}</span></button><button disabled={cameraBusy||!controlsReady} className="jk-call-control" onClick={()=>void switchCamera()} aria-label="Switch front or back camera"><SwitchCamera/><span>Flip camera</span></button></>}</>}
         {active?.status==='accepted'&&!roomRef.current&&mediaState!=='connecting'&&<button className="jk-call-control answer" onClick={()=>{void enableSound();armed.current.add(active.id);attempted.current=null;void connect(active)}}><Phone/><span>{mediaState==='failed'?'Retry call':'Join call'}</span></button>}
         {active&&<button disabled={busy} className="jk-call-control hangup" onClick={()=>void finish(active,incoming?'rejected':'ended')}><PhoneOff/><span>{incoming?'Decline':active.status==='ringing'?'Cancel':'End call'}</span></button>}
       </div>
@@ -581,6 +613,7 @@ export function CallsPage(){
   const [showContacts,setShowContacts]=useState(true)
   const matches=c.contacts.filter(p=>[p.full_name,p.username].some(v=>(v||'').toLowerCase().includes(query.trim().replace(/^@/,'').toLowerCase())))
   const shown=c.calls.filter(row=>filter==='all'||isMissedFor(row,c.userId))
+  const missed=c.calls.filter(row=>isMissedFor(row,c.userId))
   return <section className="social-panel jk-calls-page">
     <div className="social-heading"><div><h1>Calls</h1><p>Connect with friends by name or username, using the internet.</p></div><button className="small-action" onClick={()=>void c.refresh()}><RefreshCw size={15}/> Refresh</button></div>
     {!c.soundReady&&<button className="jk-call-sound" onClick={()=>void c.enableSound()}><Volume2 size={18}/> Enable ringing sound</button>}
@@ -590,9 +623,10 @@ export function CallsPage(){
       <div className="jk-call-list">{matches.map(p=><div className="jk-call-row" key={p.id}><Avatar person={p}/><div className="jk-call-row-name"><b>{displayName(p)}</b>{p.username&&<small>@{p.username}</small>}</div><button className="jk-call-icon" disabled={c.busy} title="Voice call" aria-label={'Voice call '+displayName(p)} onClick={()=>void c.startCall(p,'audio')}><Phone size={19}/></button><button className="jk-call-icon" disabled={c.busy} title="Video call" aria-label={'Video call '+displayName(p)} onClick={()=>void c.startCall(p,'video')}><Video size={19}/></button></div>)}
       {!matches.length&&<p className="muted">{c.loading?'Loading contacts…':query?'No matching connected friends.':'Add and accept a friend first. You do not need their phone number.'}</p>}</div></>}
     <div className="jk-call-list-title"><h2>Recent calls</h2><div className="jk-call-filter"><button className={filter==='all'?'active':''} onClick={()=>setFilter('all')}>All</button><button className={filter==='missed'?'active':''} onClick={()=>setFilter('missed')}>Missed</button></div></div>
+    {missed.length>0&&<button className="small-action jk-clear-missed" disabled={c.hiding} onClick={()=>{if(window.confirm('Remove these missed calls from your history?'))void c.hideMissedCalls(missed.map(row=>row.id))}}><Trash2 size={15}/> Clear missed calls</button>}
     <div className="jk-call-list">{shown.map(row=>{
       const outgoing=row.caller_id===c.userId,id=outgoing?row.callee_id:row.caller_id,contact=c.contacts.find(p=>p.id===id)
-      return <div className="jk-call-row" key={row.id}><span className={'jk-history-icon '+(isMissedFor(row,c.userId)?'missed':'')}>{isMissedFor(row,c.userId)?<PhoneMissed size={20}/>:outgoing?<PhoneOutgoing size={20}/>:<PhoneIncoming size={20}/>}</span><div className="jk-call-row-name"><b>{c.nameFor(id)}</b><small>{outgoing?'Outgoing':'Incoming'} · {row.call_type==='video'?'Video':'Voice'} · {effectiveMissed(row)?(outgoing?'unanswered':'missed'):row.status} · {new Date(row.created_at).toLocaleString()}</small></div>{contact&&<button className="jk-call-icon" disabled={c.busy} aria-label={'Call '+c.nameFor(id)+' again'} onClick={()=>void c.startCall(contact,row.call_type)}>{row.call_type==='video'?<Video size={18}/>:<Phone size={18}/>}</button>}</div>
+      return <div className="jk-call-row" key={row.id}><span className={'jk-history-icon '+(isMissedFor(row,c.userId)?'missed':'')}>{isMissedFor(row,c.userId)?<PhoneMissed size={20}/>:outgoing?<PhoneOutgoing size={20}/>:<PhoneIncoming size={20}/>}</span><div className="jk-call-row-name"><b>{c.nameFor(id)}</b><small>{outgoing?'Outgoing':'Incoming'} · {row.call_type==='video'?'Video':'Voice'} · {effectiveMissed(row)?(outgoing?'unanswered':'missed'):row.status} · {new Date(row.created_at).toLocaleString()}</small></div>{isMissedFor(row,c.userId)&&<button className="jk-call-icon jk-delete-call" disabled={c.hiding} aria-label="Delete missed call" title="Delete missed call" onClick={()=>void c.hideMissedCalls([row.id])}><Trash2 size={17}/></button>}{contact&&<button className="jk-call-icon" disabled={c.busy} aria-label={'Call '+c.nameFor(id)+' again'} onClick={()=>void c.startCall(contact,row.call_type)}>{row.call_type==='video'?<Video size={18}/>:<Phone size={18}/>}</button>}</div>
     })}{!shown.length&&<p className="muted">{c.loading?'Loading calls…':'No calls in this list yet.'}</p>}</div>
     <p className="muted">Works over Wi-Fi or mobile data on any network. Ordinary telephone calls to people outside JK Connect are not currently available.</p>
   </section>

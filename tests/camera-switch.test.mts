@@ -58,3 +58,27 @@ test('does not start any capture after the call ends',async()=>{
   assert.equal(attempts.length,0)
 })
 test('actual facing metadata overrides device label',()=>assert.equal(cameraFacing({facingMode:'environment'},'front camera'),'environment'))
+
+import {acquireCamera,cameraError} from '../src/lib/callCamera.ts'
+test('mobile capture retries a minimal constraint if the phone rejects the preferred settings',async()=>{
+ const attempts:MediaStreamConstraints[]=[]
+ const track={stop:()=>{},readyState:'live'} as unknown as MediaStreamTrack
+ const result=await acquireCamera('environment',async options=>{
+  attempts.push(options)
+  if(attempts.length===1)throw new DOMException('Too restrictive','OverconstrainedError')
+  return {getVideoTracks:()=>[track],getTracks:()=>[track]} as unknown as MediaStream
+ },()=>true)
+ assert.equal(result,track)
+ assert.deepEqual(attempts[1],{audio:false,video:{facingMode:{ideal:'environment'}}})
+})
+test('permission rejection does not repeatedly prompt and gives a corrective message',async()=>{
+ let attempts=0
+ await assert.rejects(acquireCamera('user',async()=>{attempts++;throw new DOMException('Denied','NotAllowedError')},()=>true),{name:'NotAllowedError'})
+ assert.equal(attempts,1)
+ assert.match(cameraError(new DOMException('Denied','NotAllowedError')),/permission/)
+})
+test('a camera obtained after a call ends is immediately released',async()=>{
+ let active=true,stopped=false
+ await assert.rejects(acquireCamera('user',async()=>{active=false;return {getVideoTracks:()=>[{stop(){stopped=true}}],getTracks:()=>[{stop(){stopped=true}}]} as unknown as MediaStream},()=>active))
+ assert.equal(stopped,true)
+})

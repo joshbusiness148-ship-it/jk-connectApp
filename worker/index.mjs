@@ -1,3 +1,4 @@
+import { handleCallHistory } from './call-history.mjs'
 import { handleReactions } from './reactions.mjs'
 import { handleLiveKitToken } from '../netlify/functions/livekit-token.mjs'
 
@@ -14,6 +15,7 @@ export default {
       return handleLiveKitToken(request, env)
     }
     if (pathname === '/api/reactions') return handleReactions(request, env)
+    if (pathname === '/api/call-history') return handleCallHistory(request, env)
     if (pathname === '/api/health' && request.method === 'GET') {
       const ready = ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET',
         'VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY'].every(name => Boolean(env[name]))

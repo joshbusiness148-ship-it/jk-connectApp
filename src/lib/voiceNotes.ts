@@ -11,21 +11,21 @@ export function waveform(values:number[],count=48){
     return Math.min(1,Math.max(0,...values.slice(lo,hi)))
   })
 }
-type Capture={stream:MediaStream;recorder:MediaRecorder;context:AudioContext|null;timer:number;started:number;samples:number[]}
+type Capture={stream:MediaStream;recorder:MediaRecorder;context:AudioContext|null;timer:number;started:number;samples:number[];source:MediaStreamAudioSourceNode|null;analyser:AnalyserNode|null;gain:GainNode|null;stoppedAt?:number}
 export function useVoiceDraft(scope:string|null,onError:(message:string)=>void){
-  const [phase,setPhase]=useState<VoicePhase>('idle'),[blob,setBlob]=useState<Blob|null>(null),[url,setUrl]=useState(''),[bars,setBars]=useState<number[]>([]),[seconds,setSeconds]=useState(0)
+  const [phase,setPhase]=useState<VoicePhase>('idle'),[blob,setBlob]=useState<Blob|null>(null),[url,setUrl]=useState(''),[bars,setBars]=useState<number[]>([]),[seconds,setSeconds]=useState(0),[waveReady,setWaveReady]=useState(false)
   const pendingContext=useRef<AudioContext|null>(null)
   const capture=useRef<Capture|null>(null),sequence=useRef(0),objectUrl=useRef(''),phaseRef=useRef<VoicePhase>('idle'),mounted=useRef(true)
   const setCurrentPhase=(state:VoicePhase)=>{phaseRef.current=state;if(mounted.current)setPhase(state)}
   const release=(c:Capture)=>{
-    window.clearInterval(c.timer);c.stream.getTracks().forEach(t=>t.stop());void c.context?.close().catch(()=>{})
+    window.clearInterval(c.timer);c.source?.disconnect();c.analyser?.disconnect();c.gain?.disconnect();c.stream.getTracks().forEach(t=>t.stop());void c.context?.close().catch(()=>{})
   }
   const clear=useCallback(()=>{
     sequence.current++;const context=pendingContext.current;pendingContext.current=null;void context?.close().catch(()=>{});const c=capture.current;capture.current=null
     if(c){c.recorder.ondataavailable=null;c.recorder.onstop=null;c.recorder.onerror=null;if(c.recorder.state!=='inactive')try{c.recorder.stop()}catch{};release(c)}
     if(objectUrl.current){URL.revokeObjectURL(objectUrl.current);objectUrl.current=''}
     phaseRef.current='idle'
-    if(mounted.current){setPhase('idle');setBlob(null);setUrl('');setBars([]);setSeconds(0)}
+    if(mounted.current){setPhase('idle');setBlob(null);setUrl('');setBars([]);setSeconds(0);setWaveReady(false)}
   },[])
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;clear()}},[clear])
   useEffect(()=>{clear()},[scope,clear])
@@ -37,42 +37,51 @@ export function useVoiceDraft(scope:string|null,onError:(message:string)=>void){
       if(typeof MediaRecorder==='undefined'||!navigator.mediaDevices?.getUserMedia)throw Error('Voice recording is not supported in this browser.')
       // Start the audio context during the user's gesture where supported.
       const Context=window.AudioContext||(window as unknown as {webkitAudioContext?:typeof AudioContext}).webkitAudioContext
-      if(Context){context=new Context();pendingContext.current=context;void context.resume().catch(()=>{})}
+      if(Context){try{context=new Context();pendingContext.current=context;void context.resume().catch(()=>{})}catch{context=null}}
       stream=await navigator.mediaDevices.getUserMedia({audio:true})
       if(!mounted.current||sequence.current!==id){stream.getTracks().forEach(t=>t.stop());void context?.close().catch(()=>{});return}
-      const preferred=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported(t))
-      const recorder=new MediaRecorder(stream,preferred?{mimeType:preferred}:undefined)
+      const preferred=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus','audio/webm'].find(t=>typeof MediaRecorder.isTypeSupported==='function'&&MediaRecorder.isTypeSupported(t))
+      let recorder:MediaRecorder;try{recorder=new MediaRecorder(stream,preferred?{mimeType:preferred}:undefined)}catch{recorder=new MediaRecorder(stream)}
       const chunks:BlobPart[]=[]
-      let analyser:AnalyserNode|null=null
-      if(context){try{analyser=context.createAnalyser();analyser.fftSize=512;context.createMediaStreamSource(stream).connect(analyser);void context.resume().catch(()=>{})}catch{}}
-      const data=new Uint8Array(analyser?.fftSize||512)
-      const c:Capture={stream,recorder,context,timer:0,started:performance.now(),samples:[]}
+      let analyser:AnalyserNode|null=null,source:MediaStreamAudioSourceNode|null=null,gain:GainNode|null=null
+      if(context){try{
+        analyser=context.createAnalyser();analyser.fftSize=1024
+        source=context.createMediaStreamSource(stream);gain=context.createGain();gain.gain.value=0
+        // A connected, silent audio graph keeps mobile Web Audio analysers active
+        // without routing the user's microphone back through their speakers.
+        source.connect(analyser);analyser.connect(gain);gain.connect(context.destination)
+        void context.resume().catch(()=>{})
+      }catch{analyser=null}}
+      const data=new Uint8Array(analyser?.fftSize||1024)
+      const c:Capture={stream,recorder,context,timer:0,started:performance.now(),samples:[],source,analyser,gain}
       capture.current=c;if(pendingContext.current===context)pendingContext.current=null
       recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
       recorder.onerror=()=>{if(sequence.current===id){clear();onError('The recording stopped unexpectedly. Please try again.')}}
       recorder.onstop=()=>{
         release(c);if(capture.current===c)capture.current=null
         if(!mounted.current||sequence.current!==id)return
-        const recorded=new Blob(chunks,{type:recorder.mimeType||preferred||'audio/webm'})
+        const recorded=new Blob(chunks,{type:recorder.mimeType||(chunks[0] as Blob|undefined)?.type||preferred||'audio/webm'})
         if(!recorded.size){clear();onError('No audio was recorded. Please try again.');return}
         const source=URL.createObjectURL(recorded);objectUrl.current=source
-        setBlob(recorded);setUrl(source);setBars(waveform(c.samples));setSeconds(Math.min(VOICE_LIMIT_SECONDS,Math.max(0.1,(performance.now()-c.started)/1000)));setCurrentPhase('preview')
+        setBlob(recorded);setUrl(source);setBars(waveform(c.samples));setSeconds(Math.min(VOICE_LIMIT_SECONDS,Math.max(0.1,((c.stoppedAt||performance.now())-c.started)/1000)));setCurrentPhase('preview')
       }
       recorder.start(200);setCurrentPhase('recording')
       c.timer=window.setInterval(()=>{
         if(sequence.current!==id)return
         const elapsed=(performance.now()-c.started)/1000
         let power=0
-        if(analyser){analyser.getByteTimeDomainData(data);for(const v of data)power+=((v-128)/128)**2;power=Math.sqrt(power/data.length)}
-        c.samples.push(Math.min(1,power*6))
+        const ready=!!analyser&&context?.state==='running'
+        if(ready&&analyser){analyser.getByteTimeDomainData(data);for(const v of data)power+=((v-128)/128)**2;power=Math.sqrt(power/data.length)}
+        setWaveReady(ready)
+        c.samples.push(Math.min(1,Math.sqrt(power)*2.7))
         setBars(c.samples.slice(-48));setSeconds(elapsed)
-        if(elapsed>=VOICE_LIMIT_SECONDS&&recorder.state==='recording'){setCurrentPhase('finishing');recorder.stop()}
-      },100)
+        if(elapsed>=VOICE_LIMIT_SECONDS&&recorder.state==='recording'){c.stoppedAt=performance.now();setCurrentPhase('finishing');recorder.stop()}
+      },60)
     }catch(e){
       stream?.getTracks().forEach(t=>t.stop());void context?.close().catch(()=>{})
       if(sequence.current===id){clear();onError(e instanceof Error&&e.message.startsWith('Voice recording')?e.message:'Microphone access is unavailable. Check your browser permissions.')}
     }
   }
-  function stop(){const c=capture.current;if(c&&c.recorder.state==='recording'){setCurrentPhase('finishing');window.clearInterval(c.timer);try{c.recorder.stop()}catch{clear();onError('Could not finish recording. Please try again.')}}}
-  return {phase,blob,url,bars,seconds,start,stop,clear,active:phase==='requesting'||phase==='recording'||phase==='finishing'}
+  function stop(){const c=capture.current;if(c&&c.recorder.state==='recording'){c.stoppedAt=performance.now();setCurrentPhase('finishing');window.clearInterval(c.timer);try{c.recorder.stop()}catch{clear();onError('Could not finish recording. Please try again.')}}}
+  return {phase,blob,url,bars,seconds,waveReady,start,stop,clear,active:phase==='requesting'||phase==='recording'||phase==='finishing'}
 }

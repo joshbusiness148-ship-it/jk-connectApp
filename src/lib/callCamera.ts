@@ -72,3 +72,34 @@ export async function flipVideoTrack(
     return { facing: previousFacing, changed: false, available: stillActive() && correct && track.mediaStreamTrack.readyState === 'live' }
   } catch { return { facing: previousFacing, changed: false, available: false } }
 }
+
+// Use browser-native ideal constraints instead of forcing LiveKit's default
+// resolution. Older phones and installed web apps can reject the defaults.
+export async function acquireCamera(facing:CameraFacing, getMedia:(constraints:MediaStreamConstraints)=>Promise<MediaStream>, active:()=>boolean){
+  const choices:MediaStreamConstraints[]=[
+    {audio:false,video:{facingMode:{ideal:facing},width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:30}}},
+    {audio:false,video:{facingMode:{ideal:facing}}},
+    {audio:false,video:true},
+  ]
+  let last:unknown
+  for(const constraints of choices){
+    if(!active())throw new Error('Call ended')
+    try{
+      const stream=await getMedia(constraints)
+      const track=stream.getVideoTracks()[0]
+      if(!active()||!track){stream.getTracks().forEach(t=>t.stop());throw new Error('Camera not available')}
+      return track
+    }catch(e){
+      last=e
+      if(/NotAllowedError|SecurityError|PermissionDeniedError/.test((e as Error)?.name||''))throw e
+    }
+  }
+  throw last
+}
+export function cameraError(e:unknown){
+  const name=(e as Error)?.name||''
+  if(/NotAllowed|PermissionDenied|Security/.test(name))return 'Camera permission is blocked. Allow camera access in your phone or browser settings, then tap Camera on.'
+  if(/NotReadable|Abort|TrackStart/.test(name))return 'Your camera may be busy in another app. Close other apps using it, then tap Camera on.'
+  if(/NotFound|DevicesNotFound/.test(name))return 'No camera was found. Check your phone’s camera access, then tap Camera on.'
+  return 'Video could not start. Tap Camera on to retry, or Flip camera to try the other lens.'
+}
