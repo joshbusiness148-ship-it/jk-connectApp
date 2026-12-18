@@ -3,8 +3,10 @@ import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { User } from '@supabase/supabase-js'
 import type { Room, RemoteTrack } from 'livekit-client'
-import { Phone, PhoneIncoming, PhoneOutgoing, PhoneMissed, PhoneOff, Video, VideoOff, Mic, MicOff, Volume2, RefreshCw, Search, X, UserRound } from 'lucide-react'
+import { Phone, PhoneIncoming, PhoneOutgoing, PhoneMissed, PhoneOff, Video, VideoOff, Mic, MicOff, Volume2, RefreshCw, Search, X, UserRound, SwitchCamera, Maximize2, Minimize2 } from 'lucide-react'
 import { supabase } from './lib/supabase'
+import { cameraFacing, flipVideoTrack } from './lib/callCamera'
+import type { CameraFacing } from './lib/callCamera'
 import './calling.css'
 
 type CallKind = 'audio' | 'video'
@@ -107,6 +109,10 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
   const [mediaState, setMediaState] = useState<'idle'|'connecting'|'waiting'|'connected'|'reconnecting'|'failed'>('idle')
   const [micOn, setMicOn] = useState(false)
   const [cameraOn, setCameraOn] = useState(false)
+  const [cameraDirection, setCameraDirection] = useState<CameraFacing>('user')
+  const [cameraBusy, setCameraBusy] = useState(false)
+  const [remoteVideo, setRemoteVideo] = useState(false)
+  const [fitVideo, setFitVideo] = useState(false)
   const [playbackBlocked, setPlaybackBlocked] = useState(false)
   const [mediaIssue, setMediaIssue] = useState('')
   const [connectedAt, setConnectedAt] = useState<number|null>(null)
@@ -122,6 +128,8 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
   const generation = useRef(0)
   const remoteRef = useRef<HTMLDivElement | null>(null)
   const localRef = useRef<HTMLVideoElement | null>(null)
+  const cameraOperation = useRef<symbol|null>(null)
+  const dialogRef = useRef<HTMLElement|null>(null)
   const attached = useRef(new Map<RemoteTrack, HTMLMediaElement>())
   const audioRef = useRef<AudioContext | null>(null)
   const savedContacts = useRef<Record<string,Contact>>({})
@@ -194,11 +202,12 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
     const room=roomRef.current
     roomRef.current=null
     roomCall.current=null
+    cameraOperation.current=null
     for(const [track,element] of attached.current){track.detach(element);element.remove()}
     attached.current.clear()
     if(localRef.current) localRef.current.srcObject=null
     if(room) {try {await room.disconnect(true)}catch{/* already closed */}}
-    if(mounted.current){setMediaState('idle');setMicOn(false);setCameraOn(false);setPlaybackBlocked(false);setConnectedAt(null)}
+    if(mounted.current){setMediaState('idle');setMicOn(false);setCameraOn(false);setCameraBusy(false);setCameraDirection('user');setRemoteVideo(false);setFitVideo(false);setPlaybackBlocked(false);setConnectedAt(null)}
   },[])
 
   useEffect(() => {
@@ -301,7 +310,7 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
     if(!mounted.current||roomRef.current||roomCall.current||recordRef.current?.id!==call.id||call.status!=='accepted')return
     const attempt=++generation.current
     roomCall.current=call.id;attempted.current=call.id
-    setMediaState('connecting');setMediaIssue('');setConnectedAt(null)
+    setMediaState('connecting');setMediaIssue('');setConnectedAt(null);setRemoteVideo(false);setCameraDirection('user');setCameraBusy(call.call_type==='video')
     const valid=()=>mounted.current&&generation.current===attempt&&recordRef.current?.id===call.id&&recordRef.current?.status==='accepted'
     let room:Room|null=null
     try{
@@ -341,12 +350,15 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
           if(thisRoom.remoteParticipants.size){setMediaState('connected');setConnectedAt(prev=>prev||Date.now())}
           else {setMediaState('waiting');setConnectedAt(null)}
         }
+        const updateRemoteVideo=()=>{
+          if(current())setRemoteVideo([...attached.current.keys()].some(track=>track.kind===lk.Track.Kind.Video&&!track.isMuted))
+        }
         const attachTrack=(track:RemoteTrack)=>{
           if(!current()||attached.current.has(track)||!remoteRef.current)return
           const el=track.attach()
           el.autoplay=true
           if(el instanceof HTMLVideoElement)el.playsInline=true
-          attached.current.set(track,el);remoteRef.current.appendChild(el)
+          attached.current.set(track,el);remoteRef.current.appendChild(el);updateRemoteVideo()
           if(el instanceof HTMLAudioElement){
             el.muted=false;el.volume=1
             void el.play().catch(()=>{if(current()&&!thisRoom.canPlaybackAudio)setPlaybackBlocked(true)})
@@ -355,20 +367,23 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
         room.on(lk.RoomEvent.TrackSubscribed,attachTrack)
         room.on(lk.RoomEvent.TrackUnsubscribed,track=>{
           const el=attached.current.get(track);if(el){track.detach(el);el.remove();attached.current.delete(track)}
+          updateRemoteVideo()
         })
+        room.on(lk.RoomEvent.TrackMuted,updateRemoteVideo)
+        room.on(lk.RoomEvent.TrackUnmuted,updateRemoteVideo)
         room.on(lk.RoomEvent.ParticipantConnected,onParticipant)
-        room.on(lk.RoomEvent.ParticipantDisconnected,onParticipant)
+        room.on(lk.RoomEvent.ParticipantDisconnected,()=>{onParticipant();updateRemoteVideo()})
         room.on(lk.RoomEvent.Reconnecting,()=>{if(current())setMediaState('reconnecting')})
-        room.on(lk.RoomEvent.Reconnected,()=>{if(current()){onParticipant();setPlaybackBlocked(!thisRoom.canPlaybackAudio)}})
+        room.on(lk.RoomEvent.Reconnected,()=>{if(current()){onParticipant();updateRemoteVideo();setPlaybackBlocked(!thisRoom.canPlaybackAudio)}})
         room.on(lk.RoomEvent.AudioPlaybackStatusChanged,()=>{if(current())setPlaybackBlocked(!thisRoom.canPlaybackAudio)})
         room.on(lk.RoomEvent.Disconnected,()=>{
           // Initial connection failures are handled below, including one fresh
           // token retry. Do not let the SDK's early event clear this attempt.
           if(joined&&current()){
-            roomRef.current=null;roomCall.current=null
+            roomRef.current=null;roomCall.current=null;cameraOperation.current=null
             for(const [track,element] of attached.current){track.detach(element);element.remove()}
             attached.current.clear();if(localRef.current)localRef.current.srcObject=null
-            setMicOn(false);setCameraOn(false);setPlaybackBlocked(false);setConnectedAt(null)
+            setMicOn(false);setCameraOn(false);setCameraBusy(false);setRemoteVideo(false);setPlaybackBlocked(false);setConnectedAt(null)
             setMediaState('failed');setMediaIssue('Connection ended. Tap Retry call or End call.')
           }
         })
@@ -398,24 +413,29 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
         try{await room.startAudio()}catch{}
         if(current())setPlaybackBlocked(!room.canPlaybackAudio)
         if(call.call_type==='video'){
+          const operation=Symbol()
+          cameraOperation.current=operation;setCameraBusy(true)
           try{
-            await room.localParticipant.setCameraEnabled(true)
+            const publication=await room.localParticipant.setCameraEnabled(true,{facingMode:'user'})
             if(!current()){await room.disconnect(true);return}
-            const track=room.localParticipant.getTrackPublication(lk.Track.Source.Camera)?.track
-            if(track&&localRef.current)track.attach(localRef.current)
+            const track=publication?.videoTrack
+            if(!track)throw new Error('Camera not available')
+            if(localRef.current)track.attach(localRef.current)
+            setCameraDirection(cameraFacing(track.mediaStreamTrack.getSettings(),track.mediaStreamTrack.label)||'user')
             setCameraOn(true)
           }catch(e){if(current()){setCameraOn(false);setMediaIssue('Camera unavailable. You can continue with voice.')}}
+          finally{if(cameraOperation.current===operation){cameraOperation.current=null;if(current())setCameraBusy(false)}}
         }
         if(current())onParticipant()
         return
       }
     }catch(e){
       if(valid()){
-        roomRef.current=null;roomCall.current=null
+        roomRef.current=null;roomCall.current=null;cameraOperation.current=null
         for(const [track,element] of attached.current){track.detach(element);element.remove()}
         attached.current.clear();if(localRef.current)localRef.current.srcObject=null
         if(room)try{await room.disconnect(true)}catch{}
-        setMediaState('failed');setMediaIssue(friendlyMediaError(e));setMicOn(false);setCameraOn(false);setConnectedAt(null)
+        setMediaState('failed');setMediaIssue(friendlyMediaError(e));setMicOn(false);setCameraOn(false);setCameraBusy(false);setRemoteVideo(false);setConnectedAt(null)
       }else if(room)void room.disconnect(true).catch(()=>{})
     }finally{
       if(roomCall.current===call.id&&!roomRef.current&&generation.current===attempt)roomCall.current=null
@@ -459,16 +479,50 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
     catch(e){setMediaIssue(errorText(e))}
   }
   async function toggleCamera(){
-    const room=roomRef.current;if(!room)return
+    const room=roomRef.current;if(!room||cameraOperation.current||recordRef.current?.call_type!=='video')return
+    const operation=Symbol();cameraOperation.current=operation;setCameraBusy(true);setMediaIssue('')
+    const current=()=>roomRef.current===room&&cameraOperation.current===operation
+    try{
+      const publication=await room.localParticipant.setCameraEnabled(!cameraOn,{facingMode:cameraDirection})
+      if(!current())return
+      const track=publication?.videoTrack
+      if(cameraOn){
+        if(localRef.current){track?.detach(localRef.current);localRef.current.srcObject=null}
+        setCameraOn(false)
+      }else{
+        if(!track)throw new Error('Camera not available')
+        if(localRef.current)track.attach(localRef.current)
+        setCameraDirection(cameraFacing(track.mediaStreamTrack.getSettings(),track.mediaStreamTrack.label)||cameraDirection)
+        setCameraOn(true)
+      }
+    }catch{if(current())setMediaIssue('Camera unavailable. Check your camera permissions and try again.')}
+    finally{if(current()){cameraOperation.current=null;setCameraBusy(false)}}
+  }
+  async function switchCamera(){
+    const room=roomRef.current;if(!room||!cameraOn||cameraOperation.current||recordRef.current?.call_type!=='video')return
+    const operation=Symbol();cameraOperation.current=operation;setCameraBusy(true);setMediaIssue('')
+    const current=()=>roomRef.current===room&&cameraOperation.current===operation
     try{
       const lk=await import('livekit-client')
-      const track=room.localParticipant.getTrackPublication(lk.Track.Source.Camera)?.track
-      if(cameraOn&&localRef.current&&track)track.detach(localRef.current)
-      await room.localParticipant.setCameraEnabled(!cameraOn)
-      if(roomRef.current!==room)return
-      if(!cameraOn&&localRef.current)room.localParticipant.getTrackPublication(lk.Track.Source.Camera)?.track?.attach(localRef.current)
-      setCameraOn(!cameraOn)
-    }catch(e){setMediaIssue(errorText(e))}
+      if(!current())return
+      const track=room.localParticipant.getTrackPublication(lk.Track.Source.Camera)?.videoTrack
+      if(!track)throw new Error('Camera not available')
+      const result=await flipVideoTrack(track,cameraDirection,()=>navigator.mediaDevices.enumerateDevices(),current)
+      if(!current())return
+      setCameraDirection(result.facing)
+      if(result.available){
+        if(localRef.current)track.attach(localRef.current)
+        if(!result.changed)setMediaIssue('No other camera could be selected. Your current camera is still on.')
+      }else{
+        await room.localParticipant.setCameraEnabled(false).catch(()=>{})
+        if(!current())return
+        await room.localParticipant.unpublishTrack(track,true).catch(()=>{})
+        if(!current())return
+        if(localRef.current){track.detach(localRef.current);localRef.current.srcObject=null}
+        setCameraOn(false);setMediaIssue('Could not switch cameras. Tap Camera on to try again.')
+      }
+    }catch{if(current())setMediaIssue('Could not switch cameras. Please try again.')}
+    finally{if(current()){cameraOperation.current=null;setCameraBusy(false)}}
   }
   const nameFor=(id:string)=>displayName(profiles[id]||savedContacts.current[id])
   const elapsed=connectedAt?Math.max(0,Math.floor((clock-connectedAt)/1000)):0
@@ -476,25 +530,45 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
   const description=starting?'Starting call…':active?.status==='ringing'?(incoming?'Incoming call':'Ringing…'):mediaState==='connected'?timer:mediaState==='waiting'?'Waiting for your contact to join…':mediaState==='reconnecting'?'Reconnecting…':mediaState==='failed'?'Could not connect':mediaState==='connecting'?'Connecting…':'Ready to join'
   const video=(active?.call_type||starting?.kind)==='video'
   const showModal=!!active||!!starting
+  const videoActive=video&&active?.status==='accepted'
+  const showRemoteVideo=videoActive&&remoteVideo
+  useEffect(()=>{
+    if(!showModal)return
+    const previous=document.activeElement
+    const oldOverflow=document.body.style.overflow
+    document.body.style.overflow='hidden'
+    dialogRef.current?.focus({preventScroll:true})
+    return()=>{
+      document.body.style.overflow=oldOverflow
+      if(previous instanceof HTMLElement&&previous.isConnected)previous.focus({preventScroll:true})
+    }
+  },[showModal])
   return <CallingContext.Provider value={{startCall,contacts,calls,userId:user.id,nameFor,refresh,enableSound,soundReady,busy:busy||!!active||!!starting,issue,loading}}>
     {children}
-    {showModal&&createPortal(<div className="jk-call-overlay"><section className="jk-call-dialog" role="dialog" aria-modal="true" aria-label={incoming?'Incoming call':'JK Connect call'}>
-      <header className="jk-call-header"><span className="jk-call-brand"><img src="/pwa-192.png" alt=""/>JK Connect</span><span className="jk-call-kind">{video?<Video size={15}/>:<Phone size={15}/>} {video?'Video':'Voice'} call</span></header>
+    {showModal&&createPortal(<div className="jk-call-overlay"><section ref={dialogRef} tabIndex={-1} className={`jk-call-dialog ${videoActive?'video-call':''} ${showRemoteVideo?'has-remote-video':''}`} role="dialog" aria-modal="true" aria-label={incoming?'Incoming call':'JK Connect call'} onKeyDown={e=>{
+        if(e.key!=='Tab')return
+        const buttons=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+        if(!buttons.length){e.preventDefault();return}
+        if(e.shiftKey&&(document.activeElement===buttons[0]||document.activeElement===e.currentTarget)){e.preventDefault();buttons[buttons.length-1].focus()}
+        else if(!e.shiftKey&&document.activeElement===buttons[buttons.length-1]){e.preventDefault();buttons[0].focus()}
+      }}>
+      <header className="jk-call-header"><span className="jk-call-brand"><img src="/pwa-192.png" alt=""/>JK Connect</span><div className="jk-call-header-controls"><span className="jk-call-kind">{video?<Video size={15}/>:<Phone size={15}/>} {video?'Video':'Voice'} call</span>{showRemoteVideo&&<button className="jk-call-fit" type="button" aria-label={fitVideo?'Fill video screen':'Fit entire video'} title={fitVideo?'Fill screen':'Fit entire video'} aria-pressed={fitVideo} onClick={()=>setFitVideo(v=>!v)}>{fitVideo?<Maximize2 size={17}/>:<Minimize2 size={17}/>}</button>}</div></header>
+      {active?.status==='accepted'&&<div className={`jk-call-stream ${video?'video':'audio'} ${remoteVideo?'remote-on':''} ${fitVideo?'fit-video':''}`}><div className="jk-call-remote" ref={remoteRef}/>{video&&<div className={`jk-call-preview ${cameraOn?'':'camera-off'}`}><video className={`jk-call-local ${cameraDirection==='user'?'mirror':''}`} ref={localRef} autoPlay muted playsInline/><span>You</span></div>}</div>}
       <div className="jk-call-main">
-        <div className={`jk-call-person ${active?.status==='ringing'?'ringing':''}`}><Avatar person={person}/><h2>{displayName(person)}</h2>{person?.username&&<span>@{person.username}</span>}<p role="status">{description}</p></div>
-        {active?.status==='accepted'&&<div className={`jk-call-stream ${video?'video':'audio'}`}><div className="jk-call-remote" ref={remoteRef}/>{video&&<video className={`jk-call-local ${cameraOn?'':'camera-off'}`} ref={localRef} autoPlay muted playsInline/>}</div>}
-        {mediaIssue&&<p role="alert" className="jk-call-message">{mediaIssue}</p>}
-        {issue&&<p role="alert" className="jk-call-message">{issue}</p>}
-        {active?.status==='ringing'&&!soundReady&&<button className="jk-call-sound" onClick={()=>void enableSound()}><Volume2 size={18}/> Enable ringing sound</button>}
-        {playbackBlocked&&<button className="jk-call-sound" onClick={()=>void roomRef.current?.startAudio().then(()=>setPlaybackBlocked(false)).catch(()=>setPlaybackBlocked(true))}><Volume2 size={18}/> Enable call audio</button>}
+        <div className={`jk-call-person ${active?.status==='ringing'?'ringing':''}`}><Avatar person={person}/><h2>{displayName(person)}</h2>{person?.username&&<span className="jk-call-username">@{person.username}</span>}<p role="status">{description}</p></div>
+        <div className="jk-call-notices">
+          {mediaIssue&&<p role="alert" className="jk-call-message">{mediaIssue}</p>}
+          {issue&&<p role="alert" className="jk-call-message">{issue}</p>}
+          {active?.status==='ringing'&&!soundReady&&<button className="jk-call-sound" onClick={()=>void enableSound()}><Volume2 size={18}/> Enable ringing sound</button>}
+          {playbackBlocked&&<button className="jk-call-sound" onClick={()=>void roomRef.current?.startAudio().then(()=>setPlaybackBlocked(false)).catch(()=>setPlaybackBlocked(true))}><Volume2 size={18}/> Enable call audio</button>}
+        </div>
       </div>
       <div className="jk-call-actions">
         {active?.status==='ringing'&&incoming&&<button disabled={busy} className="jk-call-control answer" onClick={()=>void answer(active)}><PhoneIncoming/><span>Answer</span></button>}
-        {active?.status==='accepted'&&roomRef.current&&<><button className="jk-call-control" onClick={()=>void toggleMic()} aria-label={micOn?'Mute microphone':'Unmute microphone'}>{micOn?<Mic/>:<MicOff/>}<span>{micOn?'Mute':'Unmute'}</span></button>{video&&<button className="jk-call-control" onClick={()=>void toggleCamera()}>{cameraOn?<Video/>:<VideoOff/>}<span>{cameraOn?'Camera off':'Camera on'}</span></button>}</>}
+        {active?.status==='accepted'&&roomRef.current&&<><button className="jk-call-control" onClick={()=>void toggleMic()} aria-label={micOn?'Mute microphone':'Unmute microphone'}>{micOn?<Mic/>:<MicOff/>}<span>{micOn?'Mute':'Unmute'}</span></button>{video&&<><button disabled={cameraBusy||mediaState==='connecting'} className="jk-call-control" onClick={()=>void toggleCamera()} aria-label={cameraOn?'Turn camera off':'Turn camera on'}>{cameraOn?<Video/>:<VideoOff/>}<span>{cameraOn?'Camera off':'Camera on'}</span></button><button disabled={!cameraOn||cameraBusy} className="jk-call-control" onClick={()=>void switchCamera()} aria-label="Switch front or back camera"><SwitchCamera/><span>{cameraBusy?'Please wait':'Flip camera'}</span></button></>}</>}
         {active?.status==='accepted'&&!roomRef.current&&mediaState!=='connecting'&&<button className="jk-call-control answer" onClick={()=>{void enableSound();armed.current.add(active.id);attempted.current=null;void connect(active)}}><Phone/><span>{mediaState==='failed'?'Retry call':'Join call'}</span></button>}
         {active&&<button disabled={busy} className="jk-call-control hangup" onClick={()=>void finish(active,incoming?'rejected':'ended')}><PhoneOff/><span>{incoming?'Decline':active.status==='ringing'?'Cancel':'End call'}</span></button>}
       </div>
-      <footer>Internet call · JK Connect account</footer>
     </section></div>,document.body)}
     {!showModal&&issue&&createPortal(<div className="jk-call-toast" role="alert"><span>{issue}</span><button aria-label="Dismiss" onClick={()=>setIssue('')}><X size={18}/></button></div>,document.body)}
   </CallingContext.Provider>

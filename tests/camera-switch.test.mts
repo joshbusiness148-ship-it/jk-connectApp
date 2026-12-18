@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { flipVideoTrack, cameraFacing } from '../src/lib/callCamera.ts'
+import type { VideoCaptureOptions } from 'livekit-client'
+
+const front = { kind: 'videoinput' as const, deviceId: 'front', label: 'Front Camera' }
+const back = { kind: 'videoinput' as const, deviceId: 'back', label: 'Back Camera' }
+const unknown = { kind: 'videoinput' as const, deviceId: 'second', label: 'USB webcam' }
+const devices = async () => [front, back]
+type Setting = { deviceId: string; facingMode?: string }
+const camera = (id: string, mode?: string, label='') => ({
+  label, readyState:'live' as MediaStreamTrackState, getSettings:():Setting=>({deviceId:id,facingMode:mode}),
+})
+function fakeTrack(start:ReturnType<typeof camera>, change:(options:VideoCaptureOptions)=>ReturnType<typeof camera>){
+  const attempts:VideoCaptureOptions[]=[]
+  const track = {mediaStreamTrack:start, async restartTrack(options:VideoCaptureOptions={}) {
+    attempts.push(options)
+    // Real LiveKit releases the previous camera before capturing another.
+    this.mediaStreamTrack.readyState='ended'
+    this.mediaStreamTrack=change(options)
+  }}
+  return {track,attempts}
+}
+const exact=(o:VideoCaptureOptions)=>typeof o.deviceId==='object'&&!Array.isArray(o.deviceId)?o.deviceId.exact:undefined
+test('switches the published camera front to back and back to front', async()=>{
+  const {track,attempts}=fakeTrack(camera('front','user','Front Camera'),o=>{
+    return exact(o)==='back'?camera('back','environment','Back Camera'):camera('front','user','Front Camera')
+  })
+  assert.deepEqual(await flipVideoTrack(track,'user',devices,()=>true),{facing:'environment',changed:true,available:true})
+  assert.deepEqual(await flipVideoTrack(track,'environment',devices,()=>true),{facing:'user',changed:true,available:true})
+  assert.deepEqual(attempts.map(exact),['back','front'])
+})
+test('a single camera remains live without restarting',async()=>{
+  const {track,attempts}=fakeTrack(camera('front','user'),()=>{throw Error('must not restart')})
+  assert.deepEqual(await flipVideoTrack(track,'user',async()=>[front],()=>true),{facing:'user',changed:false,available:true})
+  assert.equal(attempts.length,0)
+})
+test('switches an unlabeled alternative camera when facing mode selects the same device',async()=>{
+  const {track}=fakeTrack(camera('front'),o=>exact(o)==='second'?camera('second'):camera('front'))
+  assert.deepEqual(await flipVideoTrack(track,'user',async()=>[{...front,label:''},unknown],()=>true),{facing:'environment',changed:true,available:true})
+})
+test('restores the previous camera when the requested one is unavailable',async()=>{
+  const {track,attempts}=fakeTrack(camera('front','user'),o=>{
+    if(exact(o)==='front')return camera('front','user')
+    throw Error('unavailable')
+  })
+  assert.deepEqual(await flipVideoTrack(track,'user',devices,()=>true),{facing:'user',changed:false,available:true})
+  assert.equal(exact(attempts.at(-1)!), 'front')
+  assert.equal(track.mediaStreamTrack.readyState,'live')
+})
+test('reports when both the alternate and original cameras cannot be started',async()=>{
+  const {track}=fakeTrack(camera('front','user'),()=>{throw Error('unavailable')})
+  assert.deepEqual(await flipVideoTrack(track,'user',devices,()=>true),{facing:'user',changed:false,available:false})
+})
+test('does not start any capture after the call ends',async()=>{
+  const {track,attempts}=fakeTrack(camera('front','user'),()=>{throw Error('must not restart')})
+  assert.equal((await flipVideoTrack(track,'user',devices,()=>false)).available,false)
+  assert.equal(attempts.length,0)
+})
+test('actual facing metadata overrides device label',()=>assert.equal(cameraFacing({facingMode:'environment'},'front camera'),'environment'))
