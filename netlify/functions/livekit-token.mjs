@@ -12,8 +12,8 @@ function json(data, status = 200) {
 
 // Netlify values sometimes get pasted from a dotenv example with quotes or as
 // NAME=value. Accept those formats, but never change the actual key/secret.
-function setting(name) {
-  let value = (process.env[name] || '').trim()
+function setting(env, name) {
+  let value = (env[name] || '').trim()
   if (value.startsWith(name + '=')) value = value.slice(name.length + 1).trim()
   if (value.length >= 2 && ((value[0] === '"' && value.at(-1) === '"') || (value[0] === "'" && value.at(-1) === "'"))) {
     value = value.slice(1, -1).trim()
@@ -47,14 +47,14 @@ async function verifyProject(url, apiKey, apiSecret, roomName) {
   await service.listRooms([roomName])
 }
 
-export default async function handler(request) {
+export async function handleLiveKitToken(request, env) {
   if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
   try {
-    const livekitUrl = setting('LIVEKIT_URL')
-    const apiKey = setting('LIVEKIT_API_KEY')
-    const apiSecret = setting('LIVEKIT_API_SECRET')
-    const supabaseUrl = setting('SUPABASE_URL') || setting('VITE_SUPABASE_URL')
-    const supabaseAnonKey = setting('SUPABASE_ANON_KEY') || setting('VITE_SUPABASE_ANON_KEY')
+    const livekitUrl = setting(env, 'LIVEKIT_URL')
+    const apiKey = setting(env, 'LIVEKIT_API_KEY')
+    const apiSecret = setting(env, 'LIVEKIT_API_SECRET')
+    const supabaseUrl = setting(env, 'SUPABASE_URL') || setting(env, 'VITE_SUPABASE_URL')
+    const supabaseAnonKey = setting(env, 'SUPABASE_ANON_KEY') || setting(env, 'VITE_SUPABASE_ANON_KEY')
     const authorization = request.headers.get('authorization') || ''
     if (!authorization.startsWith('Bearer ')) return json({ error: 'Sign in again to join the call.', code: 'AUTH_REQUIRED' }, 401)
     const accessToken = authorization.slice(7).trim()
@@ -73,10 +73,10 @@ export default async function handler(request) {
     if (call.status !== 'accepted') return json({ error: 'This call is no longer available to join.', code: 'CALL_NOT_ACCEPTED' }, 409)
     if (typeof call.room_name !== 'string' || !/^jk-call-[a-zA-Z0-9-]{20,60}$/.test(call.room_name) || !['audio', 'video'].includes(call.call_type)) return json({ error: 'The call details are invalid.' }, 400)
 
-    if (!livekitUrl || !apiKey || !apiSecret) return json({ error: 'Calling service setup is incomplete. Check the LiveKit settings in Netlify.', code: 'LIVEKIT_CONFIG' }, 503)
+    if (!livekitUrl || !apiKey || !apiSecret) return json({ error: 'Calling service setup is incomplete. Check the server-side LiveKit settings.', code: 'LIVEKIT_CONFIG' }, 503)
     let urls
     try { urls = projectUrls(livekitUrl) }
-    catch { return json({ error: 'The calling service URL is incorrect. Check LIVEKIT_URL in Netlify.', code: 'LIVEKIT_URL' }, 503) }
+    catch { return json({ error: 'The calling service URL is incorrect. Check the server-side LIVEKIT_URL.', code: 'LIVEKIT_URL' }, 503) }
 
     try { await verifyProject(urls.http, apiKey, apiSecret, call.room_name) }
     catch (error) {
@@ -97,4 +97,9 @@ export default async function handler(request) {
     console.error('LiveKit token function failed')
     return json({ error: 'The call connection could not be prepared. Please try again.', code: 'CALL_TOKEN_ERROR' }, 500)
   }
+}
+
+// Netlify remains supported; Workers passes its own runtime bindings explicitly.
+export default function handler(request) {
+  return handleLiveKitToken(request, process.env)
 }
