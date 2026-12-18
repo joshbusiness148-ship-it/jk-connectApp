@@ -10,6 +10,14 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url)
+    // Legacy Workbox denied navigation to /.netlify/, so this recovery URL
+    // can reach the network even from an old installed app.
+    if (pathname === '/.netlify/jk-connect-update') {
+      const page=await env.ASSETS.fetch(new Request(new URL('/update.html',request.url),request))
+      const headers=new Headers(page.headers)
+      headers.set('Cache-Control','no-store, must-revalidate')
+      return new Response(page.body,{status:page.status,headers})
+    }
     // The old route remains available to installed PWAs and cached clients.
     if (pathname === '/api/livekit-token' || pathname === '/.netlify/functions/livekit-token') {
       return handleLiveKitToken(request, env)

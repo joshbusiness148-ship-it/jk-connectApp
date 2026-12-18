@@ -144,3 +144,12 @@
 .jk-delete-call{color:#ed8494;flex-shrink:0}
 .jk-clear-missed{margin:0 0 7px auto;display:flex;width:max-content;max-width:100%;color:#ed8494}
 @media(max-width:400px){.jk-call-dialog.video-call .jk-call-control{min-width:52px;font-size:11px}.jk-call-dialog.video-call .jk-call-control svg{width:49px;height:49px;padding:13px}.jk-call-dialog.video-call .jk-call-actions{gap:8px}.jk-chat-call-event{gap:6px}.jk-chat-call-event .jk-call-icon{width:32px;height:32px}}
+
+@media(max-width:680px){
+ .jk-call-overlay{inset:0;height:100%;height:100dvh;overflow:hidden}
+ .jk-call-dialog.video-call{padding-top:max(12px,env(safe-area-inset-top,0px));padding-bottom:max(12px,env(safe-area-inset-bottom,0px));grid-template-rows:auto minmax(0,1fr) auto}
+ .jk-call-dialog.video-call .jk-call-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:6px;padding:8px 0 3px;align-items:center}
+ .jk-call-dialog.video-call .jk-call-control{width:100%;min-width:0;font-size:11px;white-space:normal;line-height:1.2;gap:5px}
+ .jk-call-dialog.video-call .jk-call-control svg{width:49px;height:49px;padding:13px}
+ .jk-call-dialog.video-call .jk-call-control.hangup{grid-column:auto}
+}

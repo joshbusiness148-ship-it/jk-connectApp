@@ -82,3 +82,33 @@ test('a camera obtained after a call ends is immediately released',async()=>{
  await assert.rejects(acquireCamera('user',async()=>{active=false;return {getVideoTracks:()=>[{stop(){stopped=true}}],getTracks:()=>[{stop(){stopped=true}}]} as unknown as MediaStream},()=>active))
  assert.equal(stopped,true)
 })
+
+import {flipMobileCamera} from '../src/lib/callCamera.ts'
+function nativeCam(id:string,facing:'user'|'environment'){
+  let stopped=false
+  return {label:facing==='user'?'Front Camera':'Back Camera',getSettings:()=>({deviceId:id,facingMode:facing}),stop:()=>{stopped=true},get stopped(){return stopped}} as unknown as MediaStreamTrack & {stopped:boolean}
+}
+test('phone swap releases front camera before obtaining rear camera and replaces published track',async()=>{
+  const frontTrack=nativeCam('front','user'),backTrack=nativeCam('back','environment')
+  let replacements=0
+  const track={mediaStreamTrack:frontTrack,async replaceTrack(next:MediaStreamTrack,owned:boolean){assert.equal(owned,false);this.mediaStreamTrack=next as typeof frontTrack;replacements++}}
+  const result=await flipMobileCamera(track,'user',async options=>{
+    assert.equal(frontTrack.stopped,true)
+    assert.equal(options.audio,false)
+    return {getVideoTracks:()=>[backTrack],getTracks:()=>[backTrack]} as unknown as MediaStream
+  },devices,()=>true)
+  assert.deepEqual(result,{facing:'environment',changed:true,available:true})
+  assert.equal(replacements,1)
+  assert.equal(track.mediaStreamTrack,backTrack)
+})
+test('phone swap rejects same lens and restores original if second lens cannot be opened',async()=>{
+  const frontTrack=nativeCam('front','user')
+  const track={mediaStreamTrack:frontTrack,async replaceTrack(next:MediaStreamTrack){this.mediaStreamTrack=next as typeof frontTrack}}
+  let captures=0
+  const result=await flipMobileCamera(track,'user',async()=>{
+    captures++
+    const same=nativeCam('front','user');return {getVideoTracks:()=>[same],getTracks:()=>[same]} as unknown as MediaStream
+  },devices,()=>true)
+  assert.deepEqual(result,{facing:'user',changed:false,available:true})
+  assert.ok(captures>1)
+})

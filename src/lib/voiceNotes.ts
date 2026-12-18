@@ -11,7 +11,26 @@ export function waveform(values:number[],count=48){
     return Math.min(1,Math.max(0,...values.slice(lo,hi)))
   })
 }
+export function audioLevel(data:Float32Array|Uint8Array){
+  if(!data.length)return 0
+  let power=0
+  for(const value of data){const normalized=data instanceof Uint8Array?(value-128)/128:value;power+=normalized**2}
+  return Math.min(1,Math.sqrt(Math.sqrt(power/data.length))*2.7)
+}
+function audioContext(){
+  const Context=window.AudioContext||(window as unknown as {webkitAudioContext?:typeof AudioContext}).webkitAudioContext
+  return Context?new Context():null
+}
 type Capture={stream:MediaStream;recorder:MediaRecorder;context:AudioContext|null;timer:number;started:number;samples:number[];source:MediaStreamAudioSourceNode|null;analyser:AnalyserNode|null;gain:GainNode|null;stoppedAt?:number}
+function connectWave(c:Capture,context:AudioContext){
+  c.source?.disconnect();c.analyser?.disconnect();c.gain?.disconnect()
+  c.context=context
+  const analyser=context.createAnalyser();analyser.fftSize=1024
+  const source=context.createMediaStreamSource(c.stream),gain=context.createGain()
+  gain.gain.value=0
+  source.connect(analyser);analyser.connect(gain);gain.connect(context.destination)
+  c.source=source;c.analyser=analyser;c.gain=gain
+}
 export function useVoiceDraft(scope:string|null,onError:(message:string)=>void){
   const [phase,setPhase]=useState<VoicePhase>('idle'),[blob,setBlob]=useState<Blob|null>(null),[url,setUrl]=useState(''),[bars,setBars]=useState<number[]>([]),[seconds,setSeconds]=useState(0),[waveReady,setWaveReady]=useState(false)
   const pendingContext=useRef<AudioContext|null>(null)
@@ -36,24 +55,15 @@ export function useVoiceDraft(scope:string|null,onError:(message:string)=>void){
     try{
       if(typeof MediaRecorder==='undefined'||!navigator.mediaDevices?.getUserMedia)throw Error('Voice recording is not supported in this browser.')
       // Start the audio context during the user's gesture where supported.
-      const Context=window.AudioContext||(window as unknown as {webkitAudioContext?:typeof AudioContext}).webkitAudioContext
-      if(Context){try{context=new Context();pendingContext.current=context;void context.resume().catch(()=>{})}catch{context=null}}
+      try{context=audioContext();pendingContext.current=context;void context?.resume().catch(()=>{})}catch{context=null}
       stream=await navigator.mediaDevices.getUserMedia({audio:true})
       if(!mounted.current||sequence.current!==id){stream.getTracks().forEach(t=>t.stop());void context?.close().catch(()=>{});return}
       const preferred=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus','audio/webm'].find(t=>typeof MediaRecorder.isTypeSupported==='function'&&MediaRecorder.isTypeSupported(t))
       let recorder:MediaRecorder;try{recorder=new MediaRecorder(stream,preferred?{mimeType:preferred}:undefined)}catch{recorder=new MediaRecorder(stream)}
       const chunks:BlobPart[]=[]
-      let analyser:AnalyserNode|null=null,source:MediaStreamAudioSourceNode|null=null,gain:GainNode|null=null
-      if(context){try{
-        analyser=context.createAnalyser();analyser.fftSize=1024
-        source=context.createMediaStreamSource(stream);gain=context.createGain();gain.gain.value=0
-        // A connected, silent audio graph keeps mobile Web Audio analysers active
-        // without routing the user's microphone back through their speakers.
-        source.connect(analyser);analyser.connect(gain);gain.connect(context.destination)
-        void context.resume().catch(()=>{})
-      }catch{analyser=null}}
-      const data=new Uint8Array(analyser?.fftSize||1024)
-      const c:Capture={stream,recorder,context,timer:0,started:performance.now(),samples:[],source,analyser,gain}
+      const c:Capture={stream,recorder,context,timer:0,started:performance.now(),samples:[],source:null,analyser:null,gain:null}
+      if(context){try{connectWave(c,context);void context.resume().catch(()=>{})}catch{c.analyser=null}}
+      const data=new Uint8Array(1024),floats=new Float32Array(1024)
       capture.current=c;if(pendingContext.current===context)pendingContext.current=null
       recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
       recorder.onerror=()=>{if(sequence.current===id){clear();onError('The recording stopped unexpectedly. Please try again.')}}
@@ -69,11 +79,17 @@ export function useVoiceDraft(scope:string|null,onError:(message:string)=>void){
       c.timer=window.setInterval(()=>{
         if(sequence.current!==id)return
         const elapsed=(performance.now()-c.started)/1000
-        let power=0
-        const ready=!!analyser&&context?.state==='running'
-        if(ready&&analyser){analyser.getByteTimeDomainData(data);for(const v of data)power+=((v-128)/128)**2;power=Math.sqrt(power/data.length)}
+        let level=0
+        const analyser=c.analyser
+        const ready=!!analyser&&c.context?.state==='running'
+        if(ready&&analyser){
+          try{
+            if(typeof analyser.getFloatTimeDomainData==='function'){analyser.getFloatTimeDomainData(floats);level=audioLevel(floats)}
+            else{analyser.getByteTimeDomainData(data);level=audioLevel(data)}
+          }catch{}
+        }
         setWaveReady(ready)
-        c.samples.push(Math.min(1,Math.sqrt(power)*2.7))
+        c.samples.push(level)
         setBars(c.samples.slice(-48));setSeconds(elapsed)
         if(elapsed>=VOICE_LIMIT_SECONDS&&recorder.state==='recording'){c.stoppedAt=performance.now();setCurrentPhase('finishing');recorder.stop()}
       },60)
@@ -82,6 +98,20 @@ export function useVoiceDraft(scope:string|null,onError:(message:string)=>void){
       if(sequence.current===id){clear();onError(e instanceof Error&&e.message.startsWith('Voice recording')?e.message:'Microphone access is unavailable. Check your browser permissions.')}
     }
   }
+  async function resumeWave(){
+    const c=capture.current;if(!c||phaseRef.current!=='recording')return
+    try{
+      let context=c.context
+      if(!context||context.state==='closed'||!c.analyser){
+        if(context&&context.state!=='closed')void context.close().catch(()=>{})
+        context=audioContext();if(!context)return
+        connectWave(c,context)
+      }
+      // Called directly from an explicit button tap, including on mobile Safari.
+      await context.resume()
+      if(capture.current===c)setWaveReady(context.state==='running')
+    }catch{/* Recording stays active even if the browser cannot show live levels. */}
+  }
   function stop(){const c=capture.current;if(c&&c.recorder.state==='recording'){c.stoppedAt=performance.now();setCurrentPhase('finishing');window.clearInterval(c.timer);try{c.recorder.stop()}catch{clear();onError('Could not finish recording. Please try again.')}}}
-  return {phase,blob,url,bars,seconds,waveReady,start,stop,clear,active:phase==='requesting'||phase==='recording'||phase==='finishing'}
+  return {phase,blob,url,bars,seconds,waveReady,resumeWave,start,stop,clear,active:phase==='requesting'||phase==='recording'||phase==='finishing'}
 }

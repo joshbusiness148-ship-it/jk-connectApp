@@ -5,7 +5,7 @@ import type { User } from '@supabase/supabase-js'
 import type { Room, RemoteTrack } from 'livekit-client'
 import { Phone, PhoneIncoming, PhoneOutgoing, PhoneMissed, PhoneOff, Video, VideoOff, Mic, MicOff, Volume2, RefreshCw, Search, X, UserRound, SwitchCamera, Maximize2, Minimize2, Trash2 } from 'lucide-react'
 import { supabase } from './lib/supabase'
-import { cameraFacing, flipVideoTrack, acquireCamera, cameraError, oppositeCamera } from './lib/callCamera'
+import { cameraFacing, flipVideoTrack, flipMobileCamera, acquireCamera, cameraError, oppositeCamera } from './lib/callCamera'
 import type { CameraFacing } from './lib/callCamera'
 import { callHistoryRequest } from './lib/callHistory'
 import './calling.css'
@@ -537,11 +537,14 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
       if(!current())return
       const track=room.localParticipant.getTrackPublication(lk.Track.Source.Camera)?.videoTrack
       if(!track)throw new Error('Camera not available')
-      const result=await flipVideoTrack(track,cameraDirection,()=>navigator.mediaDevices.enumerateDevices(),current)
+      const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/i.test(navigator.platform))||window.matchMedia('(pointer: coarse)').matches
+      const result=mobile
+        ? await flipMobileCamera(track,cameraDirection,options=>navigator.mediaDevices.getUserMedia(options),()=>navigator.mediaDevices.enumerateDevices(),current)
+        : await flipVideoTrack(track,cameraDirection,()=>navigator.mediaDevices.enumerateDevices(),current)
       if(!current())return
       setCameraDirection(result.facing)
       if(result.available){
-        if(localRef.current)track.attach(localRef.current)
+        if(localRef.current){track.attach(localRef.current);void localRef.current.play().catch(()=>{})}
         if(!result.changed)setMediaIssue('No other camera could be selected. Your current camera is still on.')
       }else{
         await room.localParticipant.setCameraEnabled(false).catch(()=>{})

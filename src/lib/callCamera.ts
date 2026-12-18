@@ -103,3 +103,47 @@ export function cameraError(e:unknown){
   if(/NotFound|DevicesNotFound/.test(name))return 'No camera was found. Check your phone’s camera access, then tap Camera on.'
   return 'Video could not start. Tap Camera on to retry, or Flip camera to try the other lens.'
 }
+
+// Phone browsers often allow only one active camera session. Release the old
+// physical camera first and replace the existing published track with a native
+// capture from the other lens, preserving the voice connection.
+type ReplaceableCamera={mediaStreamTrack:MediaStreamTrack;replaceTrack:(track:MediaStreamTrack,userProvidedTrack:boolean)=>Promise<unknown>}
+export async function flipMobileCamera(track:ReplaceableCamera,facing:CameraFacing,getMedia:(c:MediaStreamConstraints)=>Promise<MediaStream>,enumerate:()=>Promise<Device[]>,active:()=>boolean){
+  const before=track.mediaStreamTrack.getSettings()
+  const previous=cameraFacing(before,track.mediaStreamTrack.label)||facing
+  const wanted=oppositeCamera(previous)
+  const devices=await enumerate().catch(()=>[])
+  if(!active())return {facing:previous,changed:false,available:false}
+  const alternate=devices.filter(d=>d.kind==='videoinput'&&d.deviceId&&d.deviceId!==before.deviceId)
+  const candidates:MediaTrackConstraints[]=[
+    ...alternate.filter(d=>facingFromLabel(d.label)===wanted).map(d=>({deviceId:{exact:d.deviceId}})),
+    {facingMode:{exact:wanted}},
+    ...alternate.filter(d=>!facingFromLabel(d.label)).map(d=>({deviceId:{exact:d.deviceId}})),
+    {facingMode:{ideal:wanted}},
+  ]
+  track.mediaStreamTrack.stop()
+  async function tryCapture(constraints:MediaTrackConstraints,direction:CameraFacing,switching:boolean){
+    let native:MediaStreamTrack|undefined
+    try{
+      if(!active())return false
+      const stream=await getMedia({audio:false,video:constraints})
+      native=stream.getVideoTracks()[0]
+      if(!native||!active()){stream.getTracks().forEach(t=>t.stop());return false}
+      const settings=native.getSettings(),actual=cameraFacing(settings,native.label)
+      const sameDevice=!!before.deviceId&&settings.deviceId===before.deviceId
+      if(switching&&(sameDevice||actual&&actual!==direction)){native.stop();return false}
+      if(!switching&&actual&&actual!==direction){native.stop();return false}
+      await track.replaceTrack(native,false)
+      if(!active()){native.stop();return false}
+      return true
+    }catch{native?.stop();return false}
+  }
+  for(const candidate of candidates){
+    if(!active())return {facing:previous,changed:false,available:false}
+    if(await tryCapture(candidate,wanted,true))return {facing:cameraFacing(track.mediaStreamTrack.getSettings(),track.mediaStreamTrack.label)||wanted,changed:true,available:true}
+  }
+  if(!active())return{facing:previous,changed:false,available:false}
+  const restored=await tryCapture(before.deviceId?{deviceId:{exact:before.deviceId}}:{facingMode:{ideal:previous}},previous,false)
+    ||await tryCapture({facingMode:{ideal:previous}},previous,false)
+  return {facing:previous,changed:false,available:restored}
+}

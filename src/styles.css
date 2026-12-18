@@ -151,3 +151,20 @@
 .jk-install-dialog{position:relative;max-height:90dvh;overflow:auto;width:min(100%,390px);padding:24px;background:#171c31;color:#f6f5ff;border:1px solid #ffffff20;border-radius:20px;display:grid;gap:12px;box-shadow:0 16px 60px #0007}
 .jk-install-logo{width:54px;height:54px;border-radius:16px}.jk-install-close{position:absolute;top:12px;right:12px;border:0;color:inherit;background:transparent}.jk-install-dialog h2{margin:0;font-size:23px}.jk-install-dialog p{font-size:13px;color:#b4b6d0;margin:0;line-height:1.5}.jk-install-dialog ol{padding:0;margin:0;list-style:none;display:grid;gap:10px}.jk-install-dialog li{display:flex;align-items:flex-start;gap:12px;padding:11px;border-radius:12px;background:#ffffff08}.jk-install-dialog li svg{color:#a79bff;flex-shrink:0}.jk-install-dialog li b,.jk-install-dialog li small{display:block}.jk-install-dialog li b{font-size:13px}.jk-install-dialog li small,.jk-install-note{color:#b4b6d0;font-size:11px;line-height:1.6}.jk-install-dialog .primary-button{margin:0}.install-status{display:inline-flex;align-items:center;gap:5px}
 .chat-tools button:disabled{opacity:.45;cursor:not-allowed}
+
+.jk-update-button{display:inline-flex;align-items:center;gap:5px;color:#cfcbff;background:#8175ff25;border:1px solid #8175ff66;border-radius:10px;padding:8px;font-size:11px;white-space:nowrap}
+.jk-version-card{margin-bottom:16px}.jk-version-card p{font-size:13px;margin:0 0 8px}.jk-version-actions{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:680px){
+ .jk-update-button{flex-shrink:0;padding:8px}.jk-update-button span{display:none}
+ /* Use the conversation itself as the viewport, rather than relying on
+    parent :has() selectors that older mobile WebViews may not understand. */
+ .messages-layout.chat-open{position:fixed!important;inset:0!important;z-index:100;display:flex!important;width:100%!important;height:100%!important;height:100dvh!important;min-height:0!important;max-height:none!important;margin:0!important;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)!important;box-sizing:border-box;overflow:hidden!important;background:var(--bg)}
+ .messages-layout.chat-open .friends-chat-list{display:none!important}
+ .messages-layout.chat-open .chat-area{display:flex!important;flex-direction:column!important;flex:1 1 0!important;min-height:0!important;max-height:none!important;height:auto!important;border:0;border-radius:0;padding:5px 8px 4px!important;overflow:hidden!important}
+ .messages-layout.chat-open .chat-title{flex:0 0 auto;min-height:48px;margin:0}
+ .messages-layout.chat-open .chat-messages{flex:1 1 0!important;min-height:0!important;overflow-y:auto!important;overscroll-behavior:contain}
+ .messages-layout.chat-open .jk-voice-draft{flex:0 0 auto!important;width:100%;min-width:0;margin:0 0 5px;padding:9px;position:relative;z-index:4}
+ .messages-layout.chat-open .send-row{flex:0 0 auto!important;min-height:0;padding:5px 0 max(5px,env(safe-area-inset-bottom,0px))!important;margin:0;gap:6px}
+ .messages-layout.chat-open .send-row .voice-button{min-height:42px;padding:10px}
+ .messages-layout.chat-open .send-row .social-input{min-height:40px}
+}

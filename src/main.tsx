@@ -3,14 +3,9 @@ import ReactDOM from 'react-dom/client'
 import App from './App'
 import './styles.css'
 
-// Register the offline app shell service worker in production.
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch((error) => {
-      console.error('JK Connect service worker registration failed:', error)
-    })
-  })
-}
+import { startAppUpdates } from './lib/appUpdates'
+
+startAppUpdates()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode><App /></React.StrictMode>

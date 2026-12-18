@@ -5,7 +5,7 @@ import type { useVoiceDraft } from './lib/voiceNotes'
 
 function Wave({bars,progress=0,live=false}:{bars:number[];progress?:number;live?:boolean}){
   const visible=live?[...Array(Math.max(0,48-bars.length)).fill(0),...bars.slice(-48)]:bars.length?bars:Array(48).fill(0)
-  return <span className={`jk-wave ${live?'live':''}`} aria-hidden="true">{visible.map((v,i)=><i key={i} className={i/visible.length<progress?'played':''} style={{height:`${Math.max(3,Math.min(30,v*30+3))}px`}}/>)}</span>
+  return <svg className={`jk-wave-svg ${live?'live':''}`} viewBox="0 0 192 40" preserveAspectRatio="none" aria-hidden="true">{visible.map((v,i)=>{const h=Math.max(3,Math.min(34,v*31+3));return <rect key={i} x={i*192/visible.length+0.7} y={(40-h)/2} width={Math.max(1,192/visible.length-1.4)} height={h} rx={1.3} className={i/visible.length<progress?'played':''}/>})}</svg>
 }
 async function readWave(url:string){
   // Decode only when the user chooses to play an audio message. Playback still works if decoding fails.
@@ -41,10 +41,10 @@ export function VoicePlayer({src,bars=[],duration:hint=0,label='Voice message',p
 }
 export function VoiceDraft({voice,disabled}:{voice:ReturnType<typeof useVoiceDraft>;disabled:boolean}){
   if(voice.phase==='idle')return null
-  return <section className="jk-voice-draft" aria-label="Voice note recording">
+  return <section className={`jk-voice-draft ${voice.phase==="preview"?"preview-draft":"recording-draft"}`} aria-label="Voice note recording">
     {voice.phase==='preview'?<><div className="jk-voice-draft-heading">Voice note <small>Listen before sending</small></div><VoicePlayer key={voice.url} src={voice.url} bars={voice.bars} duration={voice.seconds} label="Preview voice note" preview/><button className="jk-voice-discard" disabled={disabled} type="button" onClick={voice.clear} aria-label="Discard voice note"><Trash2 size={18}/><span>Delete</span></button></>:<>
       <span className={`jk-record-indicator ${voice.phase==='recording'?'recording':''}`}><Mic size={19}/></span>
-      <div className="jk-voice-track"><span className="jk-voice-draft-heading">{voice.phase==='requesting'?'Allow microphone access':voice.phase==='finishing'?'Preparing preview…':'Recording'} <small>{formatAudioTime(voice.seconds)}</small></span><Wave bars={voice.bars} live/>{voice.phase==='recording'&&!voice.waveReady&&<small className="jk-level-status">Recording · microphone level not available yet</small>}</div>
+      <div className="jk-voice-track"><span className="jk-voice-draft-heading">{voice.phase==='requesting'?'Allow microphone access':voice.phase==='finishing'?'Preparing preview…':'Recording'} <small>{formatAudioTime(voice.seconds)}</small></span><Wave bars={voice.bars} live/>{voice.phase==='recording'&&!voice.waveReady&&<button type="button" className="jk-wave-retry" onClick={()=>void voice.resumeWave()}>Enable live waveform</button>}</div>
       {voice.phase==='recording'&&<button className="jk-voice-stop" type="button" onClick={voice.stop} aria-label="Stop and preview recording"><Square size={17}/><span>Stop</span></button>}
       <button className="jk-voice-discard" type="button" onClick={voice.clear} aria-label="Cancel recording"><X size={20}/><span>Cancel</span></button>
     </>}
