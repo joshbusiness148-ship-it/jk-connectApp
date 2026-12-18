@@ -1,0 +1,197 @@
+/* The phone Messages screen uses a real flex viewport. It is sized by its
+   topbar and bottom navigation, not a guessed height or a 94px friends rail. */
+@media (max-width: 680px) {
+  html.jk-messages-document,
+  html.jk-messages-document body {
+    height: 100%;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    overscroll-behavior-y: none;
+  }
+  .app-shell.jk-messages-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  .jk-messages-shell > .main-area {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    min-width: 0;
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+  .jk-messages-shell > .main-area > .topbar {
+    flex: 0 0 auto;
+    min-height: 62px;
+  }
+  .jk-messages-shell > .mobile-bottom-nav {
+    position: relative;
+    inset: auto;
+    flex: 0 0 auto;
+    width: 100%;
+  }
+  /* These explicit route/state classes work on older mobile browsers too. */
+  .app-shell.jk-messages-shell .page-content.messages-page {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto;
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    padding: 0 !important;
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: var(--bg);
+  }
+  .jk-messages-shell .messages-page > .jk-chat-list-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0 !important;
+    max-height: none;
+    padding: 8px 10px 0 !important;
+    border: 0;
+    border-radius: 0;
+    margin: 0;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  /* The top bar already identifies Messages. Show the three sections
+     immediately below it instead of spending another row on the title. */
+  .jk-chat-list-panel > .social-heading {
+    display: none !important;
+  }
+  .jk-chat-list-panel > .wa-section-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex: 0 0 auto;
+    gap: 5px;
+    width: 100%;
+    margin: 0 0 8px;
+    padding: 0 0 7px;
+    overflow: visible;
+  }
+  .jk-chat-list-panel > .wa-section-tabs > button {
+    min-width: 0;
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 4px;
+    gap: 4px;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+  .jk-chat-list-panel > .wa-section-tabs > button > svg {
+    flex: 0 0 15px;
+    width: 15px;
+    height: 15px;
+  }
+  .jk-chat-list-panel > .messages-layout:not(.chat-open) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
+    min-height: 0 !important;
+    height: auto;
+    max-height: none;
+    gap: 0;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+  }
+  .jk-chat-list-panel .messages-layout:not(.chat-open) > .friends-chat-list {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-width: 0;
+    width: 100%;
+    min-height: 0 !important;
+    height: auto;
+    max-height: none !important;
+    padding: 10px 9px 0;
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: 13px 13px 0 0;
+    background-color: var(--panel);
+    overflow: hidden;
+  }
+  .jk-chat-list-panel .jk-chat-list-header {
+    flex: 0 0 auto;
+    margin: 0 0 7px;
+    gap: 8px;
+  }
+  .jk-chat-list-panel .wa-filter-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    flex: 0 0 auto;
+    gap: 5px;
+    width: 100%;
+    padding: 0 0 8px;
+    overflow: visible;
+  }
+  .jk-chat-list-panel .wa-filter-row > button {
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    padding: 7px 3px;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+  /* Only contacts scroll. Header, filters, and navigation always remain
+     onscreen, even when the user has a large number of friends. */
+  .jk-chat-list-panel .jk-chat-list-scroll {
+    display: block;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 8px;
+  }
+  .jk-chat-list-panel .jk-chat-list-scroll > .wa-contact {
+    display: flex;
+    width: 100%;
+    min-height: 62px;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .jk-chat-list-panel .jk-chat-list-scroll .person-row {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+    min-height: 62px;
+    padding: 9px 4px;
+    gap: 10px;
+    border: 0;
+  }
+  .jk-chat-list-panel .jk-chat-list-scroll .person-row .mini-avatar {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+  }
+  .jk-chat-list-panel .jk-chat-list-scroll .person-row b {
+    font-size: 14px;
+  }
+  .jk-chat-list-panel .jk-chat-list-scroll .wa-favorite {
+    flex-shrink: 0;
+    width: 40px;
+    min-height: 44px;
+  }
+  .jk-chat-list-panel .jk-chat-list-scroll:focus-visible {
+    outline: 2px solid var(--purple);
+    outline-offset: -2px;
+  }
+}
