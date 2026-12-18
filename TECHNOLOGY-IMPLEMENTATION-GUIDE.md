@@ -209,3 +209,7 @@ Required server-side variables:
 For Supabase verification, the function reads `SUPABASE_URL` and `SUPABASE_ANON_KEY` if set; otherwise it uses the existing `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` variables. Ensure those Supabase variables are available to Netlify Functions as well as the build. Keep the LiveKit API secret private and never add real values to GitHub. After changing environment variables, trigger a new Netlify deploy.
 
 The endpoint is available at `/.netlify/functions/livekit-token`. It is a backend foundation/test endpoint only: this ZIP does not yet provide the React call screen, invitation/acceptance flow, database call authorization, or production-ready room access. Those are the next implementation milestone.
+
+
+## Corrected deployment (December 18, 2026)
+The ZIP includes both official LiveKit packages and the lockfile. The older development terminal instructions are not necessary for Netlify deployment. Upload the ZIP contents to GitHub, make sure the existing Netlify variables are available to Functions, and apply the corrected calls-livekit-setup.sql in Supabase.

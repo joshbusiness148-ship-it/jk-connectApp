@@ -28,6 +28,7 @@ drop policy if exists "caller can create call invitation" on public.call_session
 create policy "caller can create call invitation" on public.call_sessions
   for insert to authenticated with check (
     auth.uid() = caller_id and caller_id <> callee_id
+    and status = 'ringing' and accepted_at is null and ended_at is null
     and exists (
       select 1 from public.friend_requests fr
       where fr.status = 'accepted'
@@ -58,10 +59,16 @@ end $$;
 create or replace function public.protect_call_session_fields()
 returns trigger language plpgsql security invoker set search_path = public as $$
 begin
-  if new.caller_id <> old.caller_id or new.callee_id <> old.callee_id
+  if new.id <> old.id or new.caller_id <> old.caller_id or new.callee_id <> old.callee_id
      or new.room_name <> old.room_name or new.call_type <> old.call_type
      or new.created_at <> old.created_at then
     raise exception 'Call participants and room details cannot be changed.';
+  end if;
+  if not (
+    (old.status = 'ringing' and new.status in ('accepted','rejected','ended','missed'))
+    or (old.status = 'accepted' and new.status = 'ended')
+  ) then
+    raise exception 'Invalid call status transition.';
   end if;
   if new.status in ('accepted','rejected') and auth.uid() <> old.callee_id then
     raise exception 'Only the invited participant can answer or decline this call.';

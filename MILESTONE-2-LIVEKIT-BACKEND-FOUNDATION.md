@@ -25,11 +25,11 @@ The following must be configured in Netlify, with the LiveKit values available t
 Keep `LIVEKIT_API_SECRET` private. Do not put it in a VITE_ variable or share it in chat. The function can also read `SUPABASE_URL` and `SUPABASE_ANON_KEY` if you choose to set those server-side aliases.
 
 ## LiveKit browser SDK
-The browser loads `livekit-client` from the version-pinned esm.sh module URL at runtime. This avoids asking you to add a package or update a lockfile manually. The device/browser needs access to that CDN as well as the LiveKit service.
+Netlify installs the pinned LiveKit client and server SDK packages automatically using package.json and the complete package-lock.json. The client is bundled during Vite build; no external runtime JavaScript CDN or manual installation is required. The user device still needs internet access to LiveKit and Supabase.
 
 ## Important boundaries
 - These are app-to-app calls between accepted JK Connect accounts. Both people must have JK Connect accounts and internet access.
 - Keep the Calls page open while placing or answering a call. Background push notifications are not configured in this build.
 - Camera and microphone permissions are required; video calling needs a camera.
 - Calls to ordinary Ghanaian mobile or landline numbers are not included. They require a separate SIP/PSTN provider whose Ghana coverage, number availability, caller-ID rules, prices and compliance must be confirmed first.
-- This code has been statically checked, but a live two-account call test still has to be completed after deployment and the Supabase SQL setup. Browser/device support and LiveKit project settings can affect the result.
+- The production build and simulated token endpoint checks passed, but a live two-account call test still has to be completed after deployment and the Supabase SQL setup. Browser/device support and LiveKit project settings can affect the result.
