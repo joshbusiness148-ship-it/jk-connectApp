@@ -1,0 +1,416 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import type { User } from '@supabase/supabase-js'
+import type { Room, RemoteTrack } from 'livekit-client'
+import { Phone, PhoneIncoming, PhoneOutgoing, PhoneMissed, PhoneOff, Video, VideoOff, Mic, MicOff, Volume2, RefreshCw, Search, X, UserRound } from 'lucide-react'
+import { supabase } from './lib/supabase'
+import './calling.css'
+
+type CallKind = 'audio' | 'video'
+type CallStatus = 'ringing' | 'accepted' | 'rejected' | 'ended' | 'missed'
+type CallRecord = { id: string; caller_id: string; callee_id: string; room_name: string; call_type: CallKind; status: CallStatus; created_at: string; accepted_at: string | null; ended_at: string | null }
+type Contact = { id: string; full_name?: string | null; username?: string | null; avatar_url?: string | null }
+type CallingContextType = {
+  startCall: (contact: Contact, kind: CallKind) => Promise<void>
+  contacts: Contact[]; calls: CallRecord[]; userId: string
+  nameFor: (id: string) => string; refresh: () => Promise<void>
+  enableSound: () => Promise<void>; soundReady: boolean
+  busy: boolean; issue: string; loading: boolean
+}
+const CallingContext = createContext<CallingContextType | null>(null)
+export function useCalling() {
+  const ctx = useContext(CallingContext)
+  if (!ctx) throw new Error('CallingProvider is missing')
+  return ctx
+}
+const RING_MS = 45000
+const RESTORE_MS = 2 * 60 * 60 * 1000
+const time = (value: string | null) => value ? new Date(value).getTime() : 0
+const pending = (c: CallRecord) => c.status === 'ringing' || c.status === 'accepted'
+const displayName = (p?: Contact) => p?.full_name || (p?.username ? '@' + p.username : 'JK Connect user')
+const errorText = (e: unknown) => e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String(e.message) : 'Something went wrong. Please try again.'
+function Avatar({ person }: { person?: Contact }) {
+  return person?.avatar_url ? <img className="jk-call-avatar" alt="" src={person.avatar_url}/> : <span className="jk-call-avatar jk-call-initial">{person ? displayName(person).slice(0, 1).toUpperCase() : <UserRound size={32}/>}</span>
+}
+
+export function CallingProvider({ user, children }: { user: User; children: ReactNode }) {
+  const client = supabase!
+  const [contacts, setContacts] = useState<Contact[]>([])
+  const [profiles, setProfiles] = useState<Record<string, Contact>>({})
+  const [calls, setCalls] = useState<CallRecord[]>([])
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [starting, setStarting] = useState<{person:Contact;kind:CallKind}|null>(null)
+  const [issue, setIssue] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [clock, setClock] = useState(Date.now())
+  const [soundReady, setSoundReady] = useState(false)
+  const [mediaState, setMediaState] = useState<'idle'|'connecting'|'waiting'|'connected'|'reconnecting'|'failed'>('idle')
+  const [micOn, setMicOn] = useState(false)
+  const [cameraOn, setCameraOn] = useState(false)
+  const [playbackBlocked, setPlaybackBlocked] = useState(false)
+  const [mediaIssue, setMediaIssue] = useState('')
+  const [connectedAt, setConnectedAt] = useState<number|null>(null)
+  const mounted = useRef(false)
+  const fetchSeq = useRef(0)
+  const busyRef = useRef(false)
+  const armed = useRef(new Set<string>())
+  const attempted = useRef<string | null>(null)
+  const ending = useRef(new Set<string>())
+  const recordRef = useRef<CallRecord | null>(null)
+  const roomRef = useRef<Room | null>(null)
+  const roomCall = useRef<string | null>(null)
+  const generation = useRef(0)
+  const remoteRef = useRef<HTMLDivElement | null>(null)
+  const localRef = useRef<HTMLVideoElement | null>(null)
+  const attached = useRef(new Map<RemoteTrack, HTMLMediaElement>())
+  const audioRef = useRef<AudioContext | null>(null)
+  const savedContacts = useRef<Record<string,Contact>>({})
+  const active = calls.find(c => c.id === activeId && pending(c) && !ending.current.has(c.id))
+    || calls.find(c => c.status === 'ringing' && !ending.current.has(c.id) && clock - time(c.created_at) < RING_MS)
+    || calls.find(c => c.status === 'accepted' && !ending.current.has(c.id) && clock - time(c.accepted_at || c.created_at) < RESTORE_MS)
+    || null
+  recordRef.current = active
+  const peerId = active ? (active.caller_id === user.id ? active.callee_id : active.caller_id) : null
+  const person = peerId ? profiles[peerId] || savedContacts.current[peerId] : starting?.person
+  const incoming = active?.status === 'ringing' && active.callee_id === user.id
+
+  const enableSound = useCallback(async () => {
+    try {
+      const Context = window.AudioContext || (window as unknown as {webkitAudioContext?:typeof AudioContext}).webkitAudioContext
+      if (!Context) return
+      let audio = audioRef.current
+      if (!audio || audio.state === 'closed') { audio = new Context(); audioRef.current = audio }
+      if (audio.state !== 'running') await audio.resume()
+      if (mounted.current) setSoundReady(audio.state === 'running')
+    } catch { /* Browser can require a new gesture. */ }
+  }, [])
+  useEffect(() => {
+    const unlock = () => { void enableSound() }
+    window.addEventListener('pointerdown', unlock, {passive:true})
+    window.addEventListener('keydown', unlock)
+    return () => { window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock) }
+  }, [enableSound])
+
+  const refreshCalls = useCallback(async () => {
+    const seq = ++fetchSeq.current
+    const { data, error } = await client.from('call_sessions').select('*')
+      .or(`caller_id.eq.${user.id},callee_id.eq.${user.id}`).order('created_at', {ascending:false}).limit(80)
+    if (!mounted.current || seq !== fetchSeq.current) return
+    setLoading(false)
+    if (error) { setIssue('Calls could not load. Confirm the calling SQL setup has been run in Supabase. ' + error.message); return }
+    const rows = (data || []) as CallRecord[]
+    setCalls(rows)
+    setIssue(prev=>prev.startsWith('Calls could not load.')?'':prev)
+    const missing = [...new Set(rows.map(c=>c.caller_id===user.id?c.callee_id:c.caller_id))].filter(id=>!savedContacts.current[id])
+    if (missing.length) {
+      const {data:p} = await client.from('profiles').select('id,full_name,username,avatar_url').in('id',missing)
+      if (mounted.current && p) {
+        for(const item of p) savedContacts.current[item.id]=item
+        setProfiles(prev=>({...prev,...Object.fromEntries(p.map(item=>[item.id,item]))}))
+      }
+    }
+  },[client,user.id])
+
+  const refreshFriends = useCallback(async () => {
+    const {data:rels,error} = await client.from('friend_requests').select('sender_id,receiver_id').eq('status','accepted')
+      .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`)
+    if (!mounted.current) return
+    if (error) {setIssue('Could not load contacts: '+error.message);return}
+    const ids = [...new Set((rels||[]).map(r=>r.sender_id===user.id?r.receiver_id:r.sender_id))]
+    if(!ids.length){setContacts([]);return}
+    const {data,error:profileError}=await client.from('profiles').select('id,full_name,username,avatar_url').in('id',ids)
+    if(!mounted.current)return
+    if(profileError){setIssue('Could not load contacts: '+profileError.message);return}
+    const list=(data||[]) as Contact[]
+    list.sort((a,b)=>displayName(a).localeCompare(displayName(b)))
+    setContacts(list)
+    for(const item of list)savedContacts.current[item.id]=item
+    setProfiles(prev=>({...prev,...Object.fromEntries(list.map(item=>[item.id,item]))}))
+  },[client,user.id])
+
+  const refresh = useCallback(async()=>{await Promise.all([refreshCalls(),refreshFriends()])},[refreshCalls,refreshFriends])
+  const disconnect = useCallback(async () => {
+    generation.current++
+    const room=roomRef.current
+    roomRef.current=null
+    roomCall.current=null
+    for(const [track,element] of attached.current){track.detach(element);element.remove()}
+    attached.current.clear()
+    if(localRef.current) localRef.current.srcObject=null
+    if(room) {try {await room.disconnect(true)}catch{/* already closed */}}
+    if(mounted.current){setMediaState('idle');setMicOn(false);setCameraOn(false);setPlaybackBlocked(false);setConnectedAt(null)}
+  },[])
+
+  useEffect(() => {
+    mounted.current=true
+    void refresh()
+    const channel=client.channel('jk-global-calls-'+user.id+'-'+crypto.randomUUID())
+      .on('postgres_changes',{event:'*',schema:'public',table:'call_sessions',filter:`callee_id=eq.${user.id}`},()=>{void refreshCalls()})
+      .on('postgres_changes',{event:'*',schema:'public',table:'call_sessions',filter:`caller_id=eq.${user.id}`},()=>{void refreshCalls()})
+      .on('postgres_changes',{event:'*',schema:'public',table:'friend_requests',filter:`receiver_id=eq.${user.id}`},()=>{void refreshFriends()})
+      .on('postgres_changes',{event:'*',schema:'public',table:'friend_requests',filter:`sender_id=eq.${user.id}`},()=>{void refreshFriends()})
+      .subscribe(status=>{if(status==='SUBSCRIBED') void refreshCalls()})
+    // Realtime is fast, but polling also works after a dropped socket/reconnect.
+    const poll=window.setInterval(()=>{void refreshCalls()},3500)
+    const tick=window.setInterval(()=>setClock(Date.now()),1000)
+    const focus=()=>{void refresh()}
+    window.addEventListener('focus',focus)
+    document.addEventListener('visibilitychange',focus)
+    return ()=>{
+      mounted.current=false;fetchSeq.current++
+      window.clearInterval(poll);window.clearInterval(tick)
+      window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus)
+      void client.removeChannel(channel);void disconnect()
+      const audio=audioRef.current;audioRef.current=null;if(audio)void audio.close().catch(()=>{})
+    }
+  },[client,user.id,refresh,refreshCalls,refreshFriends,disconnect])
+
+  useEffect(()=>{
+    if (active && active.id!==activeId)setActiveId(active.id)
+    if (!active && activeId){setActiveId(null)}
+    if(roomCall.current && roomCall.current!==active?.id){void disconnect();attempted.current=null}
+  },[active?.id,activeId,disconnect])
+
+  // Ringtones are original synthesized tones, not recordings of another app.
+  useEffect(()=>{
+    if(active?.status!=='ringing'||!soundReady)return
+    const audio=audioRef.current
+    if(!audio)return
+    const oscillators=new Set<OscillatorNode>()
+    const ring=()=>{
+      if(audio.state!=='running')return
+      const base=audio.currentTime
+      const notes=incoming?[660,880,660]:[440,480]
+      notes.forEach((freq,i)=>{
+        const osc=audio.createOscillator(), gain=audio.createGain(), begin=base+i*0.18
+        osc.type='sine';osc.frequency.value=freq
+        gain.gain.setValueAtTime(0,begin);gain.gain.linearRampToValueAtTime(0.10,begin+0.03)
+        gain.gain.exponentialRampToValueAtTime(0.001,begin+0.16)
+        osc.connect(gain);gain.connect(audio.destination)
+        oscillators.add(osc);osc.onended=()=>{oscillators.delete(osc);osc.disconnect();gain.disconnect()}
+        osc.start(begin);osc.stop(begin+0.17)
+      })
+    }
+    ring();const interval=window.setInterval(ring,incoming?1700:2400)
+    return ()=>{window.clearInterval(interval);for(const osc of oscillators)try{osc.stop()}catch{}}
+  },[active?.id,active?.status,incoming,soundReady])
+
+  const merge=(row:CallRecord)=>{
+    fetchSeq.current++
+    setCalls(prev=>[row,...prev.filter(c=>c.id!==row.id)].sort((a,b)=>time(b.created_at)-time(a.created_at)))
+  }
+  const updateStatus=async(call:CallRecord,status:CallStatus)=>{
+    const patch:Record<string,string>={status}
+    if(status==='accepted')patch.accepted_at=new Date().toISOString()
+    else patch.ended_at=new Date().toISOString()
+    const {data,error}=await client.from('call_sessions').update(patch).eq('id',call.id).eq('status',call.status).select('*').maybeSingle()
+    if(error)throw new Error(error.message)
+    if(data)merge(data as CallRecord)
+    else await refreshCalls()
+    return data as CallRecord|null
+  }
+
+  useEffect(()=>{
+    const expired=calls.filter(c=>c.status==='ringing'&&clock-time(c.created_at)>=RING_MS&&!ending.current.has(c.id))
+    for(const call of expired){
+      ending.current.add(call.id)
+      void updateStatus(call,'missed').catch(()=>{}).finally(()=>{ending.current.delete(call.id);void refreshCalls()})
+    }
+  },[clock,calls])
+
+  async function startCall(contact:Contact, kind:CallKind){
+    if(busyRef.current || recordRef.current){setIssue('Finish the current call before starting another.');return}
+    busyRef.current=true;setBusy(true);setIssue('');setMediaIssue('');setStarting({person:contact,kind})
+    savedContacts.current[contact.id]=contact
+    void enableSound()
+    try{
+      const id=crypto.randomUUID()
+      const {data,error}=await client.from('call_sessions').insert({
+        id,caller_id:user.id,callee_id:contact.id,room_name:'jk-call-'+id,call_type:kind,status:'ringing'
+      }).select('*').single()
+      if(error)throw new Error(error.message)
+      if(!mounted.current)return
+      const row=data as CallRecord
+      armed.current.add(row.id);attempted.current=null;merge(row);setActiveId(row.id)
+      void refreshCalls()
+    }catch(e){if(mounted.current)setIssue('Call could not start: '+errorText(e))}
+    finally {busyRef.current=false;if(mounted.current){setBusy(false);setStarting(null)}}
+  }
+
+  async function connect(call:CallRecord){
+    if(!mounted.current||roomRef.current||roomCall.current||recordRef.current?.id!==call.id||call.status!=='accepted')return
+    const attempt=++generation.current
+    roomCall.current=call.id;attempted.current=call.id
+    setMediaState('connecting');setMediaIssue('')
+    const valid=()=>mounted.current&&generation.current===attempt&&recordRef.current?.id===call.id&&recordRef.current?.status==='accepted'
+    let room:Room|null=null
+    try{
+      const {data:{session}}=await client.auth.getSession()
+      if(!session?.access_token)throw new Error('Sign in again to join this call.')
+      const res=await fetch('/.netlify/functions/livekit-token',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({callId:call.id})})
+      const payload=await res.json().catch(()=>({}))
+      if(!res.ok)throw new Error(payload.error||'The calling service could not be reached.')
+      const lk=await import('livekit-client')
+      if(!valid())return
+      room=new lk.Room({adaptiveStream:true,dynacast:true})
+      roomRef.current=room
+      const thisRoom=room
+      room.on(lk.RoomEvent.TrackSubscribed,track=>{
+        if(!valid()||attached.current.has(track)||!remoteRef.current)return
+        const el=track.attach();el.autoplay=true;if(el instanceof HTMLVideoElement)el.playsInline=true
+        attached.current.set(track,el);remoteRef.current.appendChild(el)
+      })
+      room.on(lk.RoomEvent.TrackUnsubscribed,track=>{
+        const el=attached.current.get(track);if(el){track.detach(el);el.remove();attached.current.delete(track)}
+      })
+      const onParticipant=()=>{
+        if(!valid())return
+        if(thisRoom.remoteParticipants.size){setMediaState('connected');setConnectedAt(prev=>prev||Date.now())}
+        else {setMediaState('waiting');setConnectedAt(null)}
+      }
+      room.on(lk.RoomEvent.ParticipantConnected,onParticipant)
+      room.on(lk.RoomEvent.ParticipantDisconnected,onParticipant)
+      room.on(lk.RoomEvent.Reconnecting,()=>{if(valid())setMediaState('reconnecting')})
+      room.on(lk.RoomEvent.Reconnected,onParticipant)
+      room.on(lk.RoomEvent.AudioPlaybackStatusChanged,()=>{if(valid())setPlaybackBlocked(!thisRoom.canPlaybackAudio)})
+      room.on(lk.RoomEvent.Disconnected,()=>{
+        if(roomRef.current===thisRoom&&valid()){
+          roomRef.current=null;roomCall.current=null
+          for(const [track,element] of attached.current){track.detach(element);element.remove()}
+          attached.current.clear();if(localRef.current)localRef.current.srcObject=null
+          setMicOn(false);setCameraOn(false);setPlaybackBlocked(false);setConnectedAt(null)
+          setMediaState('failed');setMediaIssue('Connection ended. Tap Join call or End call.')
+        }
+      })
+      await room.connect(payload.serverUrl,payload.token)
+      if(!valid()){await room.disconnect(true);return}
+      await room.localParticipant.setMicrophoneEnabled(true)
+      if(!valid()){await room.disconnect(true);return}
+      setMicOn(true)
+      if(call.call_type==='video'){
+        try{
+          await room.localParticipant.setCameraEnabled(true)
+          if(!valid()){await room.disconnect(true);return}
+          const track=room.localParticipant.getTrackPublication(lk.Track.Source.Camera)?.track
+          if(track&&localRef.current)track.attach(localRef.current)
+          setCameraOn(true)
+        }catch(e){if(valid()){setCameraOn(false);setMediaIssue('Camera unavailable. You can continue with voice: '+errorText(e))}}
+      }
+      if(!valid()){await room.disconnect(true);return}
+      onParticipant()
+      try{await room.startAudio()}catch{}
+      if(valid())setPlaybackBlocked(!room.canPlaybackAudio)
+    }catch(e){
+      if(valid()){
+        roomRef.current=null;roomCall.current=null
+        if(room)try{await room.disconnect(true)}catch{}
+        setMediaState('failed');setMediaIssue(errorText(e));setMicOn(false);setCameraOn(false)
+      }else if(room)void room.disconnect(true).catch(()=>{})
+    }finally{
+      if(roomCall.current===call.id&&!roomRef.current&&generation.current===attempt)roomCall.current=null
+    }
+  }
+  useEffect(()=>{
+    if(!active||active.status!=='accepted'||!armed.current.has(active.id)||attempted.current===active.id)return
+    void connect(active)
+  },[active?.id,active?.status])
+
+  async function answer(call:CallRecord){
+    if(busyRef.current)return
+    busyRef.current=true;setBusy(true);setIssue('');setMediaIssue('');void enableSound()
+    armed.current.add(call.id);attempted.current=null
+    try{const row=await updateStatus(call,'accepted');if(row)setActiveId(row.id);else armed.current.delete(call.id)}
+    catch(e){armed.current.delete(call.id);setIssue('Could not answer: '+errorText(e))}
+    finally{busyRef.current=false;setBusy(false)}
+  }
+  async function finish(call:CallRecord,status:'rejected'|'ended'){
+    if(busyRef.current)return
+    busyRef.current=true;setBusy(true);setIssue('')
+    armed.current.delete(call.id);attempted.current=null
+    ending.current.add(call.id)
+    await disconnect()
+    try{
+      const row=await updateStatus(call,status)
+      if(!row&&status==='ended'){
+        // A recipient may answer just as the caller cancels. End the newly
+        // accepted record rather than leaving an orphaned accepted call.
+        const {data:latest,error}=await client.from('call_sessions').select('*').eq('id',call.id).maybeSingle()
+        if(error)throw new Error(error.message)
+        if(latest&&latest.status==='accepted')await updateStatus(latest as CallRecord,'ended')
+      }
+      setActiveId(null)
+    }catch(e){setIssue('Could not update this call: '+errorText(e))}
+    finally{ending.current.delete(call.id);busyRef.current=false;setBusy(false);void refreshCalls()}
+  }
+  async function toggleMic(){
+    const room=roomRef.current;if(!room)return
+    try{await room.localParticipant.setMicrophoneEnabled(!micOn);if(roomRef.current===room)setMicOn(!micOn)}
+    catch(e){setMediaIssue(errorText(e))}
+  }
+  async function toggleCamera(){
+    const room=roomRef.current;if(!room)return
+    try{
+      const lk=await import('livekit-client')
+      const track=room.localParticipant.getTrackPublication(lk.Track.Source.Camera)?.track
+      if(cameraOn&&localRef.current&&track)track.detach(localRef.current)
+      await room.localParticipant.setCameraEnabled(!cameraOn)
+      if(roomRef.current!==room)return
+      if(!cameraOn&&localRef.current)room.localParticipant.getTrackPublication(lk.Track.Source.Camera)?.track?.attach(localRef.current)
+      setCameraOn(!cameraOn)
+    }catch(e){setMediaIssue(errorText(e))}
+  }
+  const nameFor=(id:string)=>displayName(profiles[id]||savedContacts.current[id])
+  const elapsed=connectedAt?Math.max(0,Math.floor((clock-connectedAt)/1000)):0
+  const timer=`${Math.floor(elapsed/60).toString().padStart(2,'0')}:${(elapsed%60).toString().padStart(2,'0')}`
+  const description=starting?'Starting call…':active?.status==='ringing'?(incoming?'Incoming call':'Ringing…'):mediaState==='connected'?timer:mediaState==='waiting'?'Waiting for your contact to join…':mediaState==='reconnecting'?'Reconnecting…':mediaState==='failed'?'Connection interrupted':mediaState==='connecting'?'Connecting…':'Ready to join'
+  const video=(active?.call_type||starting?.kind)==='video'
+  const showModal=!!active||!!starting
+  return <CallingContext.Provider value={{startCall,contacts,calls,userId:user.id,nameFor,refresh,enableSound,soundReady,busy:busy||!!active||!!starting,issue,loading}}>
+    {children}
+    {showModal&&createPortal(<div className="jk-call-overlay"><section className="jk-call-dialog" role="dialog" aria-modal="true" aria-label={incoming?'Incoming call':'JK Connect call'}>
+      <header className="jk-call-header"><span className="jk-call-brand"><img src="/pwa-192.png" alt=""/>JK Connect</span><span className="jk-call-kind">{video?<Video size={15}/>:<Phone size={15}/>} {video?'Video':'Voice'} call</span></header>
+      <div className="jk-call-main">
+        <div className={`jk-call-person ${active?.status==='ringing'?'ringing':''}`}><Avatar person={person}/><h2>{displayName(person)}</h2>{person?.username&&<span>@{person.username}</span>}<p role="status">{description}</p></div>
+        {active?.status==='accepted'&&<div className={`jk-call-stream ${video?'video':'audio'}`}><div className="jk-call-remote" ref={remoteRef}/>{video&&<video className={`jk-call-local ${cameraOn?'':'camera-off'}`} ref={localRef} autoPlay muted playsInline/>}</div>}
+        {mediaIssue&&<p role="alert" className="jk-call-message">{mediaIssue}</p>}
+        {issue&&<p role="alert" className="jk-call-message">{issue}</p>}
+        {active?.status==='ringing'&&!soundReady&&<button className="jk-call-sound" onClick={()=>void enableSound()}><Volume2 size={18}/> Enable ringing sound</button>}
+        {playbackBlocked&&<button className="jk-call-sound" onClick={()=>void roomRef.current?.startAudio().then(()=>setPlaybackBlocked(false)).catch(()=>setPlaybackBlocked(true))}><Volume2 size={18}/> Enable call audio</button>}
+      </div>
+      <div className="jk-call-actions">
+        {active?.status==='ringing'&&incoming&&<button disabled={busy} className="jk-call-control answer" onClick={()=>void answer(active)}><PhoneIncoming/><span>Answer</span></button>}
+        {active?.status==='accepted'&&roomRef.current&&<><button className="jk-call-control" onClick={()=>void toggleMic()} aria-label={micOn?'Mute microphone':'Unmute microphone'}>{micOn?<Mic/>:<MicOff/>}<span>{micOn?'Mute':'Unmute'}</span></button>{video&&<button className="jk-call-control" onClick={()=>void toggleCamera()}>{cameraOn?<Video/>:<VideoOff/>}<span>{cameraOn?'Camera off':'Camera on'}</span></button>}</>}
+        {active?.status==='accepted'&&!roomRef.current&&mediaState!=='connecting'&&<button className="jk-call-control answer" onClick={()=>{void enableSound();armed.current.add(active.id);attempted.current=null;void connect(active)}}><Phone/><span>Join call</span></button>}
+        {active&&<button disabled={busy} className="jk-call-control hangup" onClick={()=>void finish(active,incoming?'rejected':'ended')}><PhoneOff/><span>{incoming?'Decline':active.status==='ringing'?'Cancel':'End call'}</span></button>}
+      </div>
+      <footer>Internet call · JK Connect account</footer>
+    </section></div>,document.body)}
+    {!showModal&&issue&&createPortal(<div className="jk-call-toast" role="alert"><span>{issue}</span><button aria-label="Dismiss" onClick={()=>setIssue('')}><X size={18}/></button></div>,document.body)}
+  </CallingContext.Provider>
+}
+
+export function CallsPage(){
+  const c=useCalling()
+  const [query,setQuery]=useState('')
+  const [filter,setFilter]=useState<'all'|'missed'>('all')
+  const [showContacts,setShowContacts]=useState(true)
+  const matches=c.contacts.filter(p=>[p.full_name,p.username].some(v=>(v||'').toLowerCase().includes(query.trim().replace(/^@/,'').toLowerCase())))
+  const shown=c.calls.filter(row=>filter==='all'||(row.status==='missed'&&row.callee_id===c.userId))
+  return <section className="social-panel jk-calls-page">
+    <div className="social-heading"><div><h1>Calls</h1><p>Connect with friends by name or username, using the internet.</p></div><button className="small-action" onClick={()=>void c.refresh()}><RefreshCw size={15}/> Refresh</button></div>
+    {!c.soundReady&&<button className="jk-call-sound" onClick={()=>void c.enableSound()}><Volume2 size={18}/> Enable ringing sound</button>}
+    {c.issue&&<p className="notice" role="alert">{c.issue}</p>}
+    <div className="jk-call-list-title"><h2>New call</h2><button className="small-action" onClick={()=>setShowContacts(v=>!v)}>{showContacts?'Hide contacts':'Show contacts'}</button></div>
+    {showContacts&&<><label className="jk-call-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search name or @username" aria-label="Search calling contacts"/></label>
+      <div className="jk-call-list">{matches.map(p=><div className="jk-call-row" key={p.id}><Avatar person={p}/><div className="jk-call-row-name"><b>{displayName(p)}</b>{p.username&&<small>@{p.username}</small>}</div><button className="jk-call-icon" disabled={c.busy} title="Voice call" aria-label={'Voice call '+displayName(p)} onClick={()=>void c.startCall(p,'audio')}><Phone size={19}/></button><button className="jk-call-icon" disabled={c.busy} title="Video call" aria-label={'Video call '+displayName(p)} onClick={()=>void c.startCall(p,'video')}><Video size={19}/></button></div>)}
+      {!matches.length&&<p className="muted">{c.loading?'Loading contacts…':query?'No matching connected friends.':'Add and accept a friend first. You do not need their phone number.'}</p>}</div></>}
+    <div className="jk-call-list-title"><h2>Recent calls</h2><div className="jk-call-filter"><button className={filter==='all'?'active':''} onClick={()=>setFilter('all')}>All</button><button className={filter==='missed'?'active':''} onClick={()=>setFilter('missed')}>Missed</button></div></div>
+    <div className="jk-call-list">{shown.map(row=>{
+      const outgoing=row.caller_id===c.userId,id=outgoing?row.callee_id:row.caller_id,contact=c.contacts.find(p=>p.id===id)
+      return <div className="jk-call-row" key={row.id}><span className={'jk-history-icon '+(row.status==='missed'?'missed':'')}>{row.status==='missed'?<PhoneMissed size={20}/>:outgoing?<PhoneOutgoing size={20}/>:<PhoneIncoming size={20}/>}</span><div className="jk-call-row-name"><b>{c.nameFor(id)}</b><small>{outgoing?'Outgoing':'Incoming'} · {row.call_type==='video'?'Video':'Voice'} · {row.status} · {new Date(row.created_at).toLocaleString()}</small></div>{contact&&<button className="jk-call-icon" disabled={c.busy} aria-label={'Call '+c.nameFor(id)+' again'} onClick={()=>void c.startCall(contact,row.call_type)}>{row.call_type==='video'?<Video size={18}/>:<Phone size={18}/>}</button>}</div>
+    })}{!shown.length&&<p className="muted">{c.loading?'Loading calls…':'No calls in this list yet.'}</p>}</div>
+    <p className="muted">Works over Wi-Fi or mobile data on any network. Ordinary telephone calls to people outside JK Connect are not currently available.</p>
+  </section>
+}

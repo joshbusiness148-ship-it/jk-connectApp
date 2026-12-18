@@ -1,38 +1,10 @@
-const CACHE_NAME = 'jk-connect-shell-v5'
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/pwa-192.png', '/pwa-512.png', '/apple-touch-icon.png', '/favicon-32.png']
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)))
-  self.skipWaiting()
-})
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
-  )
-  self.clients.claim()
-})
-
-self.addEventListener('fetch', (event) => {
-  const request = event.request
-  const url = new URL(request.url)
-  // Never cache API, authentication, storage, or other cross-origin requests.
-  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/rest/') || url.pathname.startsWith('/auth/')) return
-
-  if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).then((response) => {
-      const copy = response.clone()
-      caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy))
-      return response
-    }).catch(async () => (await caches.match('/index.html')) || new Response('You are offline. Reconnect to the internet and try again.', { headers: { 'Content-Type': 'text/plain' } })))
-    return
-  }
-
-  event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-    if (response.ok && response.type === 'basic') {
-      const copy = response.clone()
-      caches.open(CACHE_NAME).then((cache) => cache.put(request, copy))
+// Legacy URL. New JK Connect builds register /sw.js at the same root scope.
+self.addEventListener('install', () => self.skipWaiting())
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const name of await caches.keys()) {
+      if (name.startsWith('jk-connect-shell-')) await caches.delete(name)
     }
-    return response
-  })))
+    await self.clients.claim()
+  })())
 })

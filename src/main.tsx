@@ -6,7 +6,7 @@ import './styles.css'
 // Register the offline app shell service worker in production.
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/service-worker.js').catch((error) => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch((error) => {
       console.error('JK Connect service worker registration failed:', error)
     })
   })

@@ -24,4 +24,8 @@ The login screen now supports Supabase phone OTP registration and login, while r
 Phone OTP and the app-to-app calling integration are now included. See the section below for the required database setup. Broadcast channels are not implemented.
 
 ## App-to-app voice and video calling
-This build includes LiveKit voice/video calling between accepted JK Connect friends. Before using it, run `supabase/calls-livekit-setup.sql` once in Supabase SQL Editor and confirm the Netlify variables listed in `MILESTONE-2-LIVEKIT-BACKEND-FOUNDATION.md`. Keep the Calls page open for incoming-call alerts. Ordinary mobile/landline calling and background push notifications are not included.
+This build includes LiveKit voice/video calling between accepted JK Connect friends. Before using it, run `supabase/calls-livekit-setup.sql` once in Supabase SQL Editor and confirm the Netlify variables listed in `MILESTONE-2-LIVEKIT-BACKEND-FOUNDATION.md`. Keep the app open and online for incoming-call alerts. Ordinary mobile/landline calling and background push notifications are not included.
+
+
+## Latest call and PWA update
+See START-HERE-CALLS-AND-INSTALL.md for the latest deployment and testing instructions. Chat voice/video buttons now start calls, incoming calls appear across the entire open app, and connected contacts can be searched by username. The installation button uses the native browser prompt when available.
