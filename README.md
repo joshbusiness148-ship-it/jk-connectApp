@@ -22,3 +22,6 @@ The match invitations are not real-time multiplayer game sessions. End-to-end en
 The login screen now supports Supabase phone OTP registration and login, while retaining an email/password fallback for existing accounts. Configure a supported SMS provider under Supabase Authentication before testing OTP delivery. See `TECHNOLOGY-IMPLEMENTATION-GUIDE.md` for the complete walkthrough and the planned LiveKit, Netlify Functions, SIP/PSTN and Cloudflare architecture.
 
 Real voice/video calling and broadcast channels are not enabled in this milestone. The Calls screen explains the next steps; no nonfunctional call buttons have been added.
+
+## App-to-app voice and video calling
+This build includes LiveKit voice/video calling between accepted JK Connect friends. Before using it, run `supabase/calls-livekit-setup.sql` once in Supabase SQL Editor and confirm the Netlify variables listed in `MILESTONE-2-LIVEKIT-BACKEND-FOUNDATION.md`. Keep the Calls page open for incoming-call alerts. Ordinary mobile/landline calling and background push notifications are not included.
