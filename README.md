@@ -29,3 +29,7 @@ This build includes LiveKit voice/video calling between accepted JK Connect frie
 
 ## Latest call and PWA update
 See START-HERE-CALLS-AND-INSTALL.md for the latest deployment and testing instructions. Chat voice/video buttons now start calls, incoming calls appear across the entire open app, and connected contacts can be searched by username. The installation button uses the native browser prompt when available.
+
+## Call connection and missed-call update
+
+See `START-HERE-CALL-CONNECTION-FIX.md` for the current release. The server validates the LiveKit project credentials before issuing a scoped participant token. The call connection handles a fresh-token retry, microphone publication and remote audio playback. Private chats show persistent missed, unanswered, declined and completed call events from the existing call records. No additional SQL is required for this update if your earlier calls already rang.
