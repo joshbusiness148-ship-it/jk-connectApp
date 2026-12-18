@@ -1,0 +1,48 @@
+/* JK Connect voice notes and private reactions. */
+.jk-voice-draft{flex-shrink:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;margin:0 8px 8px;border:1px solid #9284ff4d;background:var(--panel,#171d31);color:inherit;border-radius:16px;animation:jk-composer-in .18s ease-out;min-width:0}
+.jk-voice-draft-heading{font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;color:inherit}
+.jk-voice-draft-heading small{font-size:11px;color:var(--muted,#aaa8c9);font-weight:500}
+.jk-record-indicator{flex-shrink:0;display:grid;place-items:center;border-radius:50%;width:36px;height:36px;background:#8e82ff25;color:#ada4ff}
+.jk-record-indicator.recording{color:#ff919b;background:#df52652c;animation:jk-record-pulse 1.4s ease-in-out infinite}
+.jk-voice-track{flex:1;min-width:0;display:grid;gap:5px}
+.jk-wave{height:34px;display:flex;align-items:center;gap:2px;width:100%;overflow:hidden}
+.jk-wave i{display:block;flex:1;min-width:1px;max-width:4px;border-radius:6px;background:currentColor;opacity:.36;transition:height 65ms linear}
+.jk-wave i.played{opacity:1;color:#aaa0ff}
+.jk-wave.live i{color:#a99bff;opacity:.95}
+.jk-voice-player{display:flex;align-items:center;gap:9px;width:100%;min-width:0;max-width:290px;padding:5px 0;color:inherit}
+.jk-voice-player audio{display:none}
+.jk-voice-draft .jk-voice-player{flex:1;max-width:none}
+.jk-voice-play,.jk-voice-stop,.jk-voice-discard{display:grid;place-items:center;border:0;border-radius:50%;width:39px;height:39px;min-width:39px;background:#8175ff25;color:inherit;cursor:pointer}
+.jk-voice-play{background:#8779ef;color:#fff}
+.jk-voice-stop{background:#e05468;color:white}
+.jk-voice-discard{background:#d85d681c;color:#ee8b97}
+.jk-voice-play:focus-visible,.jk-voice-stop:focus-visible,.jk-voice-discard:focus-visible,.jk-reaction-button:focus-visible,.jk-story-heart:focus-visible{outline:2px solid #b7aaff;outline-offset:3px}
+.jk-voice-duration{display:flex;justify-content:space-between;gap:8px;font-size:10px;font-variant-numeric:tabular-nums;color:var(--muted,#bbb4d4)}
+.jk-wave-seek{position:relative;min-width:0}
+.jk-wave-seek input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.jk-wave-seek:focus-within{outline:2px solid #9284ff;border-radius:4px}
+.jk-voice-player>small{font-size:10px;color:#f28d97}
+.jk-message-meta{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-top:5px;min-width:0}
+.jk-message-meta small{overflow-wrap:anywhere}
+.jk-reaction-button{min-width:34px;height:32px;display:inline-flex;gap:5px;align-items:center;justify-content:center;background:#8474ff14;border:1px solid #8175ff33;border-radius:20px;color:var(--muted,#bfb7db);font-size:12px;flex-shrink:0;padding:5px 8px}
+.jk-reaction-button.liked,.jk-story-heart.liked{color:#f27ca0;background:#ef7b9d20;border-color:#f27ca066}
+.jk-reaction-button.liked svg,.jk-story-heart.liked svg{animation:jk-heart-pop .26s cubic-bezier(.2,.8,.2,1)}
+.jk-reaction-button:disabled,.jk-story-heart:disabled{opacity:.45;cursor:default}
+.jk-reaction-error{font-size:11px;color:#d9a0ae;margin:2px 12px 4px;flex-shrink:0}
+.jk-story-reaction{display:flex;gap:12px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-top:9px}
+.jk-story-heart{display:inline-flex;gap:8px;align-items:center;justify-content:center;border:1px solid #fff5;background:#14192bcc;border-radius:30px;padding:10px 15px;color:white;font-size:13px;min-height:46px}
+.jk-story-like-total{display:flex;gap:7px;align-items:center;color:#ff9cbb;font-size:13px}
+.jk-story-reaction>small{font-size:11px;color:#ffd6e2}
+.story-viewer{animation:jk-overlay-in .18s ease-out}
+.story-viewer-card{animation:jk-story-in .22s ease-out}
+.messages-layout.chat-open .chat-area{animation:jk-composer-in .2s ease-out}
+@keyframes jk-heart-pop{0%{transform:scale(.7)}65%{transform:scale(1.2)}100%{transform:scale(1)}}
+@keyframes jk-record-pulse{0%,100%{box-shadow:0 0 0 0 #e0546828}50%{box-shadow:0 0 0 5px #e0546828}}
+@keyframes jk-composer-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@keyframes jk-overlay-in{from{opacity:0}to{opacity:1}}
+@keyframes jk-story-in{from{opacity:.65;transform:scale(.985) translateY(5px)}to{opacity:1;transform:scale(1) translateY(0)}}
+@media(max-width:420px){.jk-voice-draft{padding:9px;margin:0 5px 5px;gap:8px}.jk-voice-play,.jk-voice-stop,.jk-voice-discard{width:36px;height:36px;min-width:36px}.jk-wave{gap:1px}.jk-voice-player{gap:7px}.jk-message-meta small{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.jk-voice-draft,.jk-record-indicator,.jk-reaction-button svg,.jk-story-heart svg,.story-viewer,.story-viewer-card,.messages-layout.chat-open .chat-area{animation:none!important}.jk-wave i{transition:none}}
+
+.myday-ring video{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.chat-message:has(.jk-voice-player){min-width:min(260px,90%)}

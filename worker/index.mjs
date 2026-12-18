@@ -1,3 +1,4 @@
+import { handleReactions } from './reactions.mjs'
 import { handleLiveKitToken } from '../netlify/functions/livekit-token.mjs'
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -12,6 +13,7 @@ export default {
     if (pathname === '/api/livekit-token' || pathname === '/.netlify/functions/livekit-token') {
       return handleLiveKitToken(request, env)
     }
+    if (pathname === '/api/reactions') return handleReactions(request, env)
     if (pathname === '/api/health' && request.method === 'GET') {
       const ready = ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET',
         'VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY'].every(name => Boolean(env[name]))
