@@ -13,7 +13,7 @@ export default {
     // Legacy Workbox denied navigation to /.netlify/, so this recovery URL
     // can reach the network even from an old installed app.
     if (pathname === '/.netlify/jk-connect-update') {
-      const page=await env.ASSETS.fetch(new Request(new URL('/update.html',request.url),request))
+      const page=await env.ASSETS.fetch(new Request(new URL('/update',request.url),request))
       const headers=new Headers(page.headers)
       headers.set('Cache-Control','no-store, must-revalidate')
       return new Response(page.body,{status:page.status,headers})

@@ -26,13 +26,14 @@ test('installed app serves fresh shell online, cached shell offline, and leaves 
  assert.equal(sw.request('/api/call-history','cors','POST'),undefined)
  assert.equal(sw.request('/api/health','cors'),undefined)
  assert.equal(sw.request('/update.html'),undefined)
+ assert.equal(sw.request('/update'),undefined)
  sw.offline()
  assert.match(await (await sw.request('/')).text(),/^cached .*index.html$/)
  assert.match(await (await sw.request('/assets/new.js','cors')).text(),/^cached/)
 })
 test('legacy-cache bypass URL serves the recovery page without account credentials or caching',async()=>{
  const res=await worker.fetch(new Request('https://example.test/.netlify/jk-connect-update'),{ASSETS:{fetch:async request=>{
-  assert.equal(new URL(request.url).pathname,'/update.html')
+  assert.equal(new URL(request.url).pathname,'/update')
   return new Response('Update JK Connect',{headers:{'Content-Type':'text/html'}})
  }}})
  assert.equal(res.status,200)

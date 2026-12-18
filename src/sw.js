@@ -36,7 +36,7 @@ self.addEventListener('fetch', event => {
   if(req.method!=='GET')return;
   const url=new URL(req.url);
   if(url.origin!==root.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/.netlify/') ||
-    ['/version.json','/update.html','/sw.js','/service-worker.js'].includes(url.pathname))return;
+    ['/version.json','/update','/update.html','/sw.js','/service-worker.js'].includes(url.pathname))return;
 
   if(req.mode==='navigate'){
     // An installed app should load the live build whenever online. Old
