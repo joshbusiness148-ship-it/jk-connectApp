@@ -1,0 +1,62 @@
+/* Compact notification controls keep the existing chat-list viewport intact. */
+.jk-chat-welcome{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.jk-welcome-name{flex:1;min-width:0}
+.jk-welcome-name>span{display:block;color:var(--muted);font-size:13px;font-weight:500}
+.jk-welcome-name>h1{font-size:clamp(23px,3vw,32px);font-weight:750;margin:3px 0 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.jk-alert-compact{position:relative;flex:0 0 auto}
+.jk-alert-button{display:flex;align-items:center;gap:5px;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:inherit;font-family:inherit;font-size:12px;cursor:pointer}
+.jk-alert-notice{position:absolute;right:0;top:100%;width:190px;padding:8px;background:var(--panel);border:1px solid var(--line);border-radius:10px;z-index:8;font-size:11px;color:var(--text);box-shadow:0 9px 20px #0003}
+.jk-notification-settings{display:grid;gap:13px;background:var(--panel);padding:17px;border:1px solid var(--line);border-radius:15px;margin:0 0 16px}
+.jk-notification-heading{display:flex;align-items:center;gap:12px}
+.jk-notification-heading svg{color:#9c91ff;flex-shrink:0}
+.jk-notification-heading h3{margin:0 0 4px}
+.jk-notification-heading p,.jk-notification-settings>small{color:var(--muted);font-size:12px;line-height:1.5;margin:0}
+.jk-notification-settings .primary-button{justify-self:start;display:flex;align-items:center;gap:7px}
+.jk-notification-settings>p{font-size:12px;margin:0}
+.jk-myday-panel .social-heading{margin-bottom:14px}
+.jk-myday-updates{border-bottom:0;margin-bottom:0;padding:0}
+.jk-myday-updates .myday-heading{margin-bottom:11px}
+.jk-myday-updates .myday-heading b{font-size:16px}
+.jk-myday-updates .myday-heading small{font-size:11px}
+.jk-myday-updates .myday-plus{width:66px;height:66px}
+.jk-myday-updates .myday-strip{gap:10px}
+.jk-story-compose{display:grid;gap:13px;max-width:510px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:14px}
+.jk-story-compose-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.jk-story-compose-heading h3{margin:0;font-size:17px}
+.jk-story-types{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:6px}
+.jk-story-types>button{display:flex;justify-content:center;align-items:center;gap:5px;min-height:44px;padding:8px 4px;font-family:inherit;font-size:12px;border:1px solid var(--line);border-radius:11px;color:inherit;background:transparent;cursor:pointer}
+.jk-story-types>button[aria-pressed=true]{background:#8175ff22;border-color:#887bff;color:inherit;font-weight:700}
+.jk-type-icon{font-weight:800;font-size:17px}
+.jk-story-file,.jk-story-record{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:70px;text-align:center;border:1px dashed #8175ff; border-radius:12px;background:#8175ff12;color:inherit;font-family:inherit;padding:12px;font-size:13px;cursor:pointer;min-width:0}
+.jk-story-file span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.jk-story-file input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.jk-story-music{width:fit-content;max-width:100%;overflow:hidden}
+.jk-story-text-input{resize:vertical;width:100%;box-sizing:border-box;font-family:inherit}
+.jk-story-text-input.is-text{min-height:130px;background:#8175ff1a;font-size:17px;line-height:1.5}
+.jk-story-post{display:flex;justify-content:center;align-items:center;gap:7px}
+.jk-story-compose .jk-voice-draft{margin:0}
+.myday-ring>.jk-story-thumb-text,.myday-ring>.jk-story-thumb-voice{display:grid;place-items:center;background:linear-gradient(145deg,#594bd5,#352b80);color:white}
+.jk-text-thumb{max-width:100%;padding:4px;font-size:10px;line-height:1.15;text-align:center;font-weight:700;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.story-viewer-card>.jk-story-text-view,.story-viewer-card>.jk-story-voice-view{flex:1 1 0;min-height:0;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:25px;background:linear-gradient(145deg,#4137a8,#192044);color:white;text-align:center;overflow:auto}
+.story-viewer-card>.jk-story-text-view p{font-size:clamp(21px,5vw,32px);line-height:1.4;font-weight:650;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;margin:auto 0}
+.jk-story-voice-view h2{font-size:20px;margin:14px 0 16px}
+.jk-story-voice-view .jk-voice-player{max-width:300px;width:100%;text-align:left}
+.jk-edit-action{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;color:inherit;font-family:inherit;font-size:12px;padding:7px 9px 7px 0;margin-right:5px;cursor:pointer}
+.jk-edited-label{font-style:italic}
+.jk-edit-message{display:grid;gap:8px;min-width:min(235px,65vw)}
+.jk-edit-message label{display:grid;gap:5px;font-size:12px}
+.jk-edit-message textarea{width:100%;box-sizing:border-box;resize:vertical;background:var(--surface,#101629);color:inherit;border:1px solid var(--line);border-radius:9px;padding:9px;font:inherit;font-size:14px}
+.jk-edit-message>div{display:flex;justify-content:flex-end;gap:7px}
+.jk-edit-message .primary-button{width:auto;padding:7px 13px;min-height:36px}
+@media(max-width:680px){
+  .jk-welcome-name>span{font-size:11px}
+  .jk-welcome-name>h1{font-size:23px;margin-top:2px}
+  .jk-alert-button{min-height:36px;padding:6px 8px;font-size:11px}
+  .jk-myday-panel{padding:16px 13px!important;min-height:calc(100dvh - 150px);border-radius:0}
+  .jk-myday-panel .social-heading{margin:0 0 15px}
+  .jk-myday-panel .social-heading .eyebrow{display:none}
+  .jk-myday-panel .social-heading h1{font-size:25px}
+  .jk-myday-panel .social-heading p{font-size:12px}
+  .jk-story-compose{padding:11px;gap:10px}
+  .jk-story-types>button{font-size:11px}
+}

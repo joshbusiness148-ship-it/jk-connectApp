@@ -4,6 +4,7 @@ import App from './App'
 import './styles.css'
 import './chat-list.css'
 import './home-experience.css'
+import './notification-story.css'
 
 import { startAppUpdates } from './lib/appUpdates'
 

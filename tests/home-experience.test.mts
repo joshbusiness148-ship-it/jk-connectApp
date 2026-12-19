@@ -42,5 +42,5 @@ test('story photo and video previews share a clipped, square circular frame',()=
     assert.equal(decl('.myday-ring > .jk-story-thumb > '+tag,'object-fit'),'cover')
     assert.equal(decl('.myday-ring > .jk-story-thumb > '+tag,'object-position'),'center')
   }
-  assert.match(app,/className="jk-story-thumb"/)
+  assert.ok(app.includes("jk-story-thumb jk-story-thumb-"))
 })

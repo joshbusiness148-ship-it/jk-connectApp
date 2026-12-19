@@ -61,3 +61,30 @@ self.addEventListener('fetch', event => {
     })());
   }
 });
+
+// Web Push is opt-in. Never include sender names or readable chat content on
+// a device lock screen. Clicking an alert opens or focuses JK Connect.
+self.addEventListener('push', event => {
+  let kind='message';
+  try { kind=event.data?.json()?.type || 'message'; } catch {}
+  if(kind!=='message')return;
+  event.waitUntil(self.registration.showNotification('JK Connect', {
+    body:'You have a new message.',
+    icon:new URL('pwa-192.png',root).href,
+    badge:new URL('pwa-192.png',root).href,
+    tag:'jk-new-message',
+    renotify:true,
+    data:{url:root.href}
+  }));
+});
+self.addEventListener('notificationclick',event=>{
+  event.notification.close();
+  event.waitUntil((async()=>{
+    const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const client=windows.find(c=>new URL(c.url).origin===root.origin);
+    if(client){
+      client.postMessage({type:'JK_OPEN_MESSAGES'});
+      await client.focus();
+    }else await self.clients.openWindow(root.href);
+  })());
+});
