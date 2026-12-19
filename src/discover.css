@@ -1,0 +1,36 @@
+/* JK Connect's own palette, without altering existing chat or call layouts. */
+.jk-discover {max-width:1050px;margin:0 auto;display:grid;gap:18px;min-width:0}
+.jk-discover-hero {display:flex;gap:18px;align-items:center;min-width:0;padding:24px;border-radius:22px;background:linear-gradient(125deg,#3a367d,#233c6a 72%,#225260);color:#fff;border:1px solid #ffffff24}
+.jk-discover-hero h1 {font-size:clamp(23px,4vw,32px);margin:0;line-height:1.15;letter-spacing:-.7px}
+.jk-discover-hero p {margin:8px 0 0;color:#e2e4f4;line-height:1.45;font-size:14px}
+.jk-discover-emblem,.jk-feature-icon {display:grid;place-items:center;flex-shrink:0;background:#8275ff21;color:var(--purple);border-radius:16px;width:48px;height:48px}
+.jk-discover-emblem {background:#ffffff18;color:#fff;width:62px;height:62px;border:1px solid #ffffff35}
+.jk-discover-tabs,.jk-discover-categories,.jk-review-actions {display:flex;gap:8px;flex-wrap:wrap}
+.jk-discover-tabs button,.jk-discover-categories button {display:flex;align-items:center;justify-content:center;gap:7px;padding:10px 14px;min-height:42px;background:var(--panel);border:1px solid var(--line);color:inherit;border-radius:12px;font-weight:600}
+.jk-discover-tabs button.active,.jk-discover-categories button.active {background:#7770e527;border-color:#8275ff90;color:inherit}
+.jk-discover-search {display:flex;gap:10px;align-items:center;padding:0 14px;min-height:48px;border-radius:13px;background:var(--panel);border:1px solid var(--line);color:var(--muted)}
+.jk-discover-search input {min-width:0;width:100%;height:46px;border:0;outline:none;color:inherit;background:transparent}
+.jk-directory-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}
+.jk-directory-card {position:relative;display:flex;gap:14px;align-items:flex-start;min-width:0;padding:18px 40px 18px 16px;border:1px solid var(--line);border-radius:16px;background:var(--panel);overflow-wrap:anywhere;animation:jk-soft-appear .22s ease-out both}
+.jk-directory-card h3 {margin:4px 0 6px;font-size:17px}
+.jk-directory-card small,.jk-detail,.jk-discover-form small {color:var(--muted);font-size:12px;line-height:1.6}
+.jk-directory-card p,.jk-storage-note p {margin:5px 0 0;font-size:14px;line-height:1.6;color:var(--muted)}
+.jk-directory-report {position:absolute;right:9px;top:9px;min-width:32px;min-height:36px;border:0;background:transparent;color:var(--muted);border-radius:9px}
+.jk-discover-empty {display:grid;justify-items:center;text-align:center;padding:30px 14px;border:1px dashed var(--line);border-radius:16px;color:var(--muted);gap:5px}
+.jk-discover-empty h3 {margin:8px 0 0;color:inherit}.jk-discover-empty p {margin:3px 0 10px;max-width:380px;line-height:1.5}
+.jk-discover-form,.jk-storage-card {display:grid;gap:14px;background:var(--panel);border:1px solid var(--line);padding:20px;border-radius:16px}
+.jk-discover-form h2,.jk-storage-card h3 {margin:0;font-size:19px}
+.jk-discover-form label,.jk-report-panel label {display:grid;gap:6px;font-size:13px;font-weight:600}
+.jk-discover-form input,.jk-discover-form textarea,.jk-discover-form select,.jk-report-panel select {width:100%;min-height:44px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:inherit;font:inherit}
+.jk-discover-feedback {padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);line-height:1.5;margin:0}
+.jk-report-panel {position:relative;display:grid;gap:12px}
+.jk-storage-card {margin:16px 0}.jk-storage-card header {display:flex;align-items:center;gap:12px}.jk-storage-card header p {margin:4px 0 0;font-size:13px;color:var(--muted)}
+.jk-storage-stats {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.jk-storage-stats>div {padding:12px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;display:grid;gap:6px}.jk-storage-stats small {color:var(--muted);font-size:12px}.jk-storage-stats strong {font-size:19px}
+.jk-storage-note {display:flex;gap:10px;align-items:flex-start}.jk-storage-note svg {flex-shrink:0;color:var(--purple)}
+.jk-storage-card .small-action {justify-self:start}
+.nav-link,.wa-filter-row button,.wa-section-tabs button,.jk-discover button,.jk-storage-card button {transition:background-color .18s ease,border-color .18s ease,color .18s ease}
+button:focus-visible,.jk-discover input:focus-visible,.jk-discover textarea:focus-visible,.jk-discover select:focus-visible {outline:2px solid var(--purple);outline-offset:2px}
+@keyframes jk-soft-appear {from{opacity:0}to{opacity:1}}
+@media (max-width:680px) {.jk-discover-hero{padding:18px;gap:12px;border-radius:16px}.jk-discover-emblem{width:45px;height:45px}.jk-discover-emblem svg{width:26px;height:26px}.jk-discover{gap:12px}.jk-discover-categories{flex-wrap:nowrap;overflow-x:auto;padding-bottom:5px}.jk-discover-categories button{flex-shrink:0;font-size:12px}.jk-storage-card,.jk-discover-form{padding:14px}.jk-storage-stats>div{padding:8px}.jk-storage-stats strong{font-size:16px}.jk-discover-shortcut{flex-shrink:0}}
+@media(prefers-reduced-motion:reduce){.jk-discover *,.jk-storage-card *,.nav-link,.wa-filter-row button,.wa-section-tabs button{animation:none!important;transition:none!important}}
+@media(max-width:680px){.topbar .jk-app-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.topbar .top-actions{flex-shrink:0}.topbar .install-status{font-size:0;gap:0}.topbar .install-status svg{width:14px;height:14px}}

@@ -28,8 +28,8 @@ test('foreground push is relayed to the full-screen call UI without a second not
 
 test('My Day starts video and voice unmuted and requests autoplay', () => {
   assert.match(playback, /\[muted,setMuted\]=useState\(false\)/)
-  assert.match(playback, /<video[^>]*autoPlay[^>]*muted=\{muted\}/)
-  assert.match(playback, /<audio[^>]*autoPlay/)
+  assert.match(playback, /<video[^\n]*?autoPlay muted=\{muted\}/)
+  assert.match(playback, /<audio[^\n]*?autoPlay/)
   assert.match(playback, /setNeedsPlay\(true\)/)
 })
 

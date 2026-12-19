@@ -1,0 +1,16 @@
+# JK Connect: Business & Discover and storage
+This release keeps the existing Supabase/LiveKit/Cloudflare deployment. Discover is accessible through the compass shortcut and navigation drawer, and Storage & privacy is in Settings.
+
+## Directory
+Signed-in users may submit one listing, search approved listings, report a listing, edit or remove their own listing. All new/edited listings are pending until reviewed; no user account identifiers, links, addresses, or contact details are intentionally published. There is no advertising SDK, ad tracking, billing, or payment feature. The directory stores its own metadata in the existing D1 database; only two additive tables and an index are created, lazily on first authenticated use. No existing rows are changed.
+
+To enable the restricted review tab, an administrator must add a **runtime** Worker variable named `DISCOVER_ADMIN_IDS`, set to the UUID of the administrator's own Supabase Authentication user (comma-separated for multiple approved moderators). Find this in Supabase Authentication > Users. Do not use API keys or phone numbers. The server compares authenticated user IDs; the browser cannot grant itself this role. Review and reject misleading, inappropriate, restricted, or private information before publishing. Revisit reported listings promptly. Monetization is not implemented; any future sponsorship must be explicitly labeled and separately moderated, with no tracking in private chats.
+
+## Storage
+All current media and URLs remain intact. A shared upload adapter covers profile photos, chat attachments and voice notes, and My Day media. JPEGs over 350 KB are optimized on supported devices, shrinking to at most 1600 pixels on the longest dimension if necessary and only replacing a file when it is smaller. Other media is not re-encoded. Existing video and audio quality is preserved. The adapter limits chat and My Day files to 50 MB and profile photos to 5 MB, or any lower limit already enforced by Supabase. Local counters measure uploads and savings on this device; they do not measure total account storage.
+
+## R2 migration is deliberately not enabled
+Cloudflare R2's Standard free allowance is not a guaranteed hard spending limit. R2 can require a billing subscription and additional usage can cost money. No R2 account subscription, resource binding, migration or deletion has been initiated. Before a migration, confirm the owner's billing requirements and budget, add a private R2 bucket and binding only with explicit approval, and build an authenticated media access layer by checking conversation membership, status audience, and owner permissions server-side. Migrate in batches, keep old links working, validate file size and checksums, and verify playback on phones. Never put Supabase access tokens in file URLs or make private chat attachments a public R2 bucket. Do not delete any Supabase objects until backups, references and permissions are verified. The existing Supabase public file URLs are not private-by-design and JK Connect does not currently provide end-to-end encryption.
+
+## Deploy
+GitHub main triggers the configured Cloudflare Worker build. No new dependencies, domain or hosting subscription are needed. Check the newest deployment after pushing. On installed phones use Settings > app version/update or reopen online; do not delete app data to update.
