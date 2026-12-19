@@ -1,6 +1,7 @@
 import {createClient} from '@supabase/supabase-js'
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}})
+export const canHideCall=(row,userId)=>Boolean(userId&&(row.caller_id===userId||row.callee_id===userId)&&['missed','rejected','ended'].includes(row.status))
 export const canHideMissed=(row,userId)=>row.callee_id===userId&&(row.status==='missed'||(row.status==='ended'&&!row.accepted_at))
 export async function handleCallHistory(request,env){
   if(request.method!=='POST')return reply({error:'Method not allowed'},405)
@@ -20,10 +21,10 @@ export async function handleCallHistory(request,env){
     }
     if(body?.action!=='hide'||!Array.isArray(body.ids)||!body.ids.length||body.ids.length>80||body.ids.some(id=>typeof id!=='string'||!UUID.test(id)))return reply({error:'Invalid call history request.'},400)
     const ids=[...new Set(body.ids)]
-    const {data:rows,error:lookupError}=await client.from('call_sessions').select('id,callee_id,status,accepted_at').eq('callee_id',userId).in('id',ids)
+    const {data:rows,error:lookupError}=await client.from('call_sessions').select('id,caller_id,callee_id,status,accepted_at').or(`caller_id.eq.${userId},callee_id.eq.${userId}`).in('id',ids)
     if(lookupError)throw Error('Call lookup failed')
-    const allowed=(rows||[]).filter(row=>canHideMissed(row,userId)).map(row=>row.id)
-    if(!allowed.length)return reply({error:'Only your completed missed calls can be removed. Please refresh.'},403)
+    const allowed=(rows||[]).filter(row=>canHideCall(row,userId)).map(row=>row.id)
+    if(!allowed.length)return reply({error:'Only completed calls in your own history can be removed. Please refresh.'},403)
     await db.batch(allowed.map(id=>db.prepare('INSERT OR IGNORE INTO hidden_calls (user_id,call_id) VALUES (?,?)').bind(userId,id)))
     return reply({ids:allowed})
   }catch{return reply({error:'Call history could not be updated. Please try again.'},503)}

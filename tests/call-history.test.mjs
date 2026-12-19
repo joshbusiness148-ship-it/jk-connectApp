@@ -2,15 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {handleCallHistory,canHideMissed} from '../worker/call-history.mjs'
+import {handleCallHistory,canHideMissed,canHideCall} from '../worker/call-history.mjs'
 const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0')
 const [receiver,caller,intruder,missed,answered,ringing]=[1,2,3,4,5,6].map(uuid)
 const calls=[
- {id:missed,callee_id:receiver,status:'missed',accepted_at:null},
- {id:answered,callee_id:receiver,status:'ended',accepted_at:'2026-12-18T09:00:00Z'},
- {id:ringing,callee_id:receiver,status:'ringing',accepted_at:null}
+ {id:missed,caller_id:caller,callee_id:receiver,status:'missed',accepted_at:null},
+ {id:answered,caller_id:receiver,callee_id:caller,status:'ended',accepted_at:'2026-12-18T09:00:00Z'},
+ {id:ringing,caller_id:caller,callee_id:receiver,status:'ringing',accepted_at:null}
 ]
-test('missed call deletion is authenticated, per recipient, idempotent, and does not erase shared calls',async()=>{
+test('completed call deletion is authenticated, per participant, idempotent, and does not erase shared calls',async()=>{
  const sqlite=new DatabaseSync(':memory:')
  sqlite.exec(readFileSync(new URL('../worker/migrations/002-hidden-calls.sql',import.meta.url),'utf8'))
  const db={prepare(sql){return {bind(...args){return {all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>sqlite.prepare(sql).run(...args)}}}},batch:async stmts=>Promise.all(stmts.map(s=>s.run()))}
@@ -28,12 +28,15 @@ test('missed call deletion is authenticated, per recipient, idempotent, and does
  try{
   assert.equal((await run(receiver,{action:'hide',ids:[missed]},'')).status,401)
   assert.equal((await run(intruder,{action:'hide',ids:[missed]})).status,403)
-  assert.equal((await run(caller,{action:'hide',ids:[missed]})).status,403)
-  assert.equal((await run(receiver,{action:'hide',ids:[answered,ringing]})).status,403)
-  for(let i=0;i<2;i++)assert.deepEqual(await (await run(receiver,{action:'hide',ids:[missed,answered]})).json(),{ids:[missed]})
-  assert.deepEqual(await (await run(receiver,{action:'list'})).json(),{ids:[missed]})
+  assert.equal((await run(receiver,{action:'hide',ids:[ringing]})).status,403)
+  for(let i=0;i<2;i++)assert.deepEqual(await (await run(receiver,{action:'hide',ids:[missed,answered]})).json(),{ids:[missed,answered]})
+  assert.deepEqual(await (await run(receiver,{action:'list'})).json(),{ids:[missed,answered]})
   assert.deepEqual(await (await run(caller,{action:'list'})).json(),{ids:[]})
+  assert.deepEqual(await (await run(caller,{action:'hide',ids:[missed]})).json(),{ids:[missed]})
+  assert.deepEqual(await (await run(caller,{action:'list'})).json(),{ids:[missed]})
   assert.equal(calls.length,3)
   assert.equal(canHideMissed({callee_id:receiver,status:'ended',accepted_at:null},receiver),true)
+  assert.equal(canHideCall({caller_id:caller,callee_id:receiver,status:'ended',accepted_at:'2026-12-18T09:00:00Z'},caller),true)
+  assert.equal(canHideCall({caller_id:caller,callee_id:receiver,status:'ringing',accepted_at:null},caller),false)
  }finally{globalThis.fetch=original;sqlite.close()}
 })

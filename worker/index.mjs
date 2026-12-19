@@ -1,4 +1,5 @@
 import { handleStoryActivity } from './story-activity.mjs'
+import { handleStoryOptions } from './story-options.mjs'
 import { handleNotifications } from './notifications.mjs'
 import { handleMessageEdits } from './message-edits.mjs'
 import { handleCallHistory } from './call-history.mjs'
@@ -28,6 +29,7 @@ export default {
     if (pathname === '/api/notifications') return handleNotifications(request, env)
     if (pathname === '/api/message-edits') return handleMessageEdits(request, env)
     if (pathname === '/api/story-activity') return handleStoryActivity(request, env)
+    if (pathname === '/api/story-options') return handleStoryOptions(request, env)
     if (pathname === '/api/reactions') return handleReactions(request, env)
     if (pathname === '/api/call-history') return handleCallHistory(request, env)
     if (pathname === '/api/health' && request.method === 'GET') {

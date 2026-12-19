@@ -153,3 +153,9 @@
  .jk-call-dialog.video-call .jk-call-control svg{width:49px;height:49px;padding:13px}
  .jk-call-dialog.video-call .jk-call-control.hangup{grid-column:auto}
 }
+
+/* Select and remove individual or multiple completed call records. */
+.jk-call-select{display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:15px;cursor:pointer}
+.jk-call-row.selected,.jk-chat-call-event.message-selected{outline:2px solid #8d82ff;outline-offset:1px;border-radius:12px}
+.jk-call-bulk-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.jk-chat-call-event .jk-call-select{margin-right:4px}
