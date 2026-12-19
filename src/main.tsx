@@ -7,6 +7,7 @@ import './home-experience.css'
 import './notification-story.css'
 import './story-activity.css'
 import './discover.css'
+import './mobile-app.css'
 
 import { startAppUpdates } from './lib/appUpdates'
 

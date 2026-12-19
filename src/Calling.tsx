@@ -1,3 +1,5 @@
+import {isOnline} from './lib/connectivity'
+import {ProfilePhoto} from './ProfilePhoto'
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -95,8 +97,8 @@ export function useChatCallHistory(peerId:string|null){
   return [...records.values()].filter(c=>!hiddenCallIds.has(c.id)&&(!pending(c)||effectiveMissed(c))).sort((a,b)=>time(a.created_at)-time(b.created_at))
 }
 
-function Avatar({ person }: { person?: Contact }) {
-  return person?.avatar_url ? <img className="jk-call-avatar" alt="" src={person.avatar_url}/> : <span className="jk-call-avatar jk-call-initial">{person ? displayName(person).slice(0, 1).toUpperCase() : <UserRound size={32}/>}</span>
+function Avatar({ person,expandable=false }: { person?: Contact;expandable?:boolean }) {
+  return person?.avatar_url ? (expandable?<ProfilePhoto className="jk-call-avatar" src={person.avatar_url} name={displayName(person)}/>:<img className="jk-call-avatar" alt="" src={person.avatar_url}/>) : <span className="jk-call-avatar jk-call-initial">{person ? displayName(person).slice(0, 1).toUpperCase() : <UserRound size={32}/>}</span>
 }
 
 export function CallingProvider({ user, children }: { user: User; children: ReactNode }) {
@@ -322,6 +324,7 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
   },[clock,calls])
 
   async function startCall(contact:Contact, kind:CallKind){
+    if(!isOnline()){setIssue('You are offline. Connect to the internet to call.');return}
     if(busyRef.current || recordRef.current){setIssue('Finish the current call before starting another.');return}
     busyRef.current=true;setBusy(true);setIssue('');setMediaIssue('');setStarting({person:contact,kind})
     savedContacts.current[contact.id]=contact
@@ -577,6 +580,7 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
   const description=starting?'Starting call…':active?.status==='ringing'?(incoming?(active.call_type==='video'?'Incoming video call':'Incoming voice call'):'Ringing…'):mediaState==='connected'?timer:mediaState==='waiting'?'Waiting for your contact to join…':mediaState==='reconnecting'?'Reconnecting…':mediaState==='failed'?'Could not connect':mediaState==='connecting'?'Connecting…':'Ready to join'
   const video=(active?.call_type||starting?.kind)==='video'
   const showModal=!!active||!!starting
+  useEffect(()=>{if(showModal)window.dispatchEvent(new Event('jk-call-opened'))},[showModal])
   const videoActive=video&&active?.status==='accepted'
   const showRemoteVideo=videoActive&&remoteVideo
   const showLocalVideo=videoActive&&cameraOn
@@ -645,7 +649,7 @@ export function CallsPage(){
     {c.issue&&<p className="notice" role="alert">{c.issue}</p>}
     <div className="jk-call-list-title"><h2>New call</h2><button className="small-action" onClick={()=>setShowContacts(v=>!v)}>{showContacts?'Hide contacts':'Show contacts'}</button></div>
     {showContacts&&<><label className="jk-call-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search name or @username" aria-label="Search calling contacts"/></label>
-      <div className="jk-call-list">{matches.map(p=><div className="jk-call-row" key={p.id}><Avatar person={p}/><div className="jk-call-row-name"><b>{displayName(p)}</b>{p.username&&<small>@{p.username}</small>}</div><button className="jk-call-icon" disabled={c.busy} title="Voice call" aria-label={'Voice call '+displayName(p)} onClick={()=>void c.startCall(p,'audio')}><Phone size={19}/></button><button className="jk-call-icon" disabled={c.busy} title="Video call" aria-label={'Video call '+displayName(p)} onClick={()=>void c.startCall(p,'video')}><Video size={19}/></button></div>)}
+      <div className="jk-call-list">{matches.map(p=><div className="jk-call-row" key={p.id}><Avatar person={p} expandable/><div className="jk-call-row-name"><b>{displayName(p)}</b>{p.username&&<small>@{p.username}</small>}</div><button className="jk-call-icon" disabled={c.busy} title="Voice call" aria-label={'Voice call '+displayName(p)} onClick={()=>void c.startCall(p,'audio')}><Phone size={19}/></button><button className="jk-call-icon" disabled={c.busy} title="Video call" aria-label={'Video call '+displayName(p)} onClick={()=>void c.startCall(p,'video')}><Video size={19}/></button></div>)}
       {!matches.length&&<p className="muted">{c.loading?'Loading contacts…':query?'No matching connected friends.':'Add and accept a friend first. You do not need their phone number.'}</p>}</div></>}
     <div className="jk-call-list-title"><h2>Recent calls</h2><div className="jk-call-filter"><button className={filter==='all'?'active':''} onClick={()=>setFilter('all')}>All</button><button className={filter==='missed'?'active':''} onClick={()=>setFilter('missed')}>Missed</button></div></div>
     <div className="jk-call-bulk-actions"><button className="small-action" type="button" onClick={()=>setSelectedIds(allSelected?[]:shown.map(row=>row.id))}>{allSelected?'Clear selection':'Select all'}</button>{selectedIds.length>0&&<button className="small-action jk-clear-missed" type="button" disabled={c.hiding} onClick={()=>void removeSelected()}><Trash2 size={15}/> Delete selected ({selectedIds.length})</button>}</div>

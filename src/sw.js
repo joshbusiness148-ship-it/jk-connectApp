@@ -42,11 +42,17 @@ self.addEventListener('fetch', event => {
     // An installed app should load the live build whenever online. Old
     // precache-only navigation made the phone keep displaying yesterday's app.
     event.respondWith((async()=>{
-      try{return await fetch(req,{cache:'no-store'})}
-      catch{
+      // A stalled or captive connection must not leave the installed app on a blank screen.
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),2200);
+      try{
+        const online=await fetch(req,{cache:'no-store',signal:controller.signal});
+        if(!online.ok)throw Error('App shell unavailable');
+        return online;
+      }catch{
         const offline=await (await caches.open(cacheName)).match(indexUrl);
-        return offline||new Response('JK Connect is offline. Connect to the internet and try again.',{status:503,headers:{'Content-Type':'text/plain'}});
-      }
+        return offline||new Response('JK Connect is offline. Open it once online to prepare offline access.',{status:503,headers:{'Content-Type':'text/plain'}});
+      }finally{clearTimeout(timer)}
     })());
     return;
   }

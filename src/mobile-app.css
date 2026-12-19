@@ -1,0 +1,87 @@
+/* Fit the actual device viewport; font sizes and wrapping should never require zooming out. */
+.jk-profile-photo{display:inline-grid;place-items:center;flex-shrink:0;cursor:zoom-in;overflow:hidden;padding:0!important;line-height:0;appearance:none;background:var(--panel2);color:inherit}
+.jk-profile-photo>img{width:100%;height:100%;display:block;object-fit:cover;border-radius:inherit}
+.jk-profile-initial{display:inline-grid;place-items:center;flex-shrink:0}
+.wa-contact>.jk-profile-photo,.wa-contact>.jk-profile-initial{width:43px;height:43px;flex:0 0 43px;margin-inline-start:7px;border-radius:50%;border:0}
+.wa-contact .jk-contact-copy{min-width:0;flex:1;align-self:center;text-align:left}
+.jk-profile-overlay{position:fixed;inset:0;z-index:2500;display:flex;flex-direction:column;background:#080a12;color:white;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);height:100dvh;overflow:hidden}
+.jk-profile-view-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 16px;min-height:62px;background:#080a12;flex-shrink:0}
+.jk-profile-view-header b{min-width:0;overflow-wrap:anywhere;font-size:17px}
+.jk-profile-close{background:#ffffff15;border:0;border-radius:50%;color:white;display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px}
+.jk-profile-stage{flex:1;min-height:0;min-width:0;display:grid;place-items:center;overflow:auto}
+.jk-profile-stage>img{display:block;max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain}
+.jk-profile-stage>p{padding:18px;text-align:center;color:#c8c8d0}
+.jk-offline-dot{background:#f5ad54!important;box-shadow:none!important}
+.jk-offline-banner{display:flex;align-items:center;gap:8px;font-size:12px;color:inherit;background:#b9852726;border-block:1px solid #b985274c;padding:9px 14px;line-height:1.35;flex-shrink:0;overflow-wrap:anywhere}
+.jk-offline-banner svg{flex-shrink:0}
+.jk-chat-offline{padding:8px 6px}
+.jk-offline-shell{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--text);width:100%;max-width:100%;padding-top:env(safe-area-inset-top,0px)}
+.jk-offline-header{display:flex;gap:10px;align-items:center;padding:13px 15px;border-bottom:1px solid var(--line)}
+.jk-offline-header img{width:42px;height:42px;border-radius:13px}
+.jk-offline-header strong,.jk-offline-header small{display:block}
+.jk-offline-header small{color:var(--muted);font-size:12px}
+.jk-offline-content{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;flex:1;min-height:250px;padding:24px 20px;gap:12px}
+.jk-offline-content>svg{color:var(--muted)}
+.jk-offline-content h1,.jk-offline-content p{margin:0}
+.jk-offline-content p{max-width:38ch;color:var(--muted);line-height:1.6}
+.jk-offline-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:10px 4px calc(10px + env(safe-area-inset-bottom,0px));background:var(--panel);border-top:1px solid var(--line)}
+.jk-offline-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:44px;min-width:0;border:0;background:transparent;color:var(--muted);font-size:11px}
+.jk-offline-nav button.active{color:#9e92ff}
+@media(max-width:900px){
+  .app-shell,.main-area,.page-content,.social-panel,.social-layout,.social-list,.stack-form,.jk-storage-card,.jk-device-library,.jk-discover,.jk-discover-form,.jk-discover-feedback,.jk-directory-card,.jk-storage-stats>div,.jk-device-file,.jk-device-file-head,.jk-device-file-head>div{min-width:0;max-width:100%;box-sizing:border-box}
+  .stack-form,.jk-storage-card,.jk-device-library,.jk-discover-form{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+  .stack-form label,.stack-form label>*{min-width:0;max-width:100%}
+  .stack-form input[type=file]{width:100%;min-width:0;max-width:100%;font-size:14px}
+  .stack-form input:not([type=checkbox]):not([type=radio]),.stack-form textarea,.stack-form select,.social-input{min-width:0;width:100%;max-width:100%;font-size:16px}
+  .stack-form .password-field,.stack-form .person-row,.jk-storage-card header,.jk-device-library header,.jk-storage-note,.jk-storage-note>div,.jk-device-opt-in>span,.jk-discover-hero>div{min-width:0;max-width:100%;overflow-wrap:anywhere}
+  .stack-form .person-row>label{flex:1;min-width:0}
+  .jk-settings-page .stack-form button,.jk-settings-page .small-action,.jk-device-library-actions button{white-space:normal;max-width:100%;min-height:40px;overflow-wrap:anywhere}
+  .jk-settings-page .person-row{width:100%;display:flex;flex-direction:row;text-align:left}
+  .jk-settings-page .person-row .mini-avatar{flex-shrink:0}
+  .jk-settings-page .social-heading>div{min-width:0;overflow-wrap:anywhere}
+  .jk-settings-page .jk-storage-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .jk-settings-page .jk-device-file-head>div{flex:1 1 80px}
+  .jk-settings-page .jk-device-file-head .small-action{flex-shrink:0}
+  .jk-settings-page .jk-storage-note p,.jk-settings-page .jk-detail,.jk-settings-page .jk-device-library p{overflow-wrap:anywhere}
+  .jk-settings-page .jk-version-actions,.jk-settings-page .notification-actions,.jk-settings-page .jk-device-library-actions{flex-wrap:wrap;min-width:0}
+  .topbar .top-actions{gap:5px;min-width:0}
+}
+@media(max-width:680px){
+  html,body,#root{width:100%;max-width:100%;min-width:0;margin:0}
+  body{overflow-x:clip;overscroll-behavior-x:none}
+  .app-shell:not(.jk-messages-shell){min-height:100dvh}
+  .app-shell:not(.jk-messages-shell)>.main-area{width:100%;padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+  .app-shell:not(.jk-messages-shell) .page-content{padding:12px 10px max(12px,env(safe-area-inset-bottom,0px));width:100%}
+  .topbar{width:100%;padding-inline:8px;gap:5px}
+  .topbar .top-actions{flex-shrink:0;gap:4px}
+  .topbar .top-actions>button{max-width:42px}
+  .mobile-menu{flex-shrink:0}
+  .topbar .jk-app-title{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+  .mobile-bottom-nav{overflow-x:hidden;gap:0;max-width:100%}
+  .mobile-bottom-nav button{min-width:0;flex:1 1 0}
+  .jk-settings-page .social-panel{min-height:0;padding:13px 10px}
+  .jk-settings-page .stack-form{width:100%;padding:12px 10px}
+  .jk-settings-page .jk-storage-card,.jk-settings-page .jk-device-library{width:100%;padding:11px}
+  .jk-chat-list-panel .jk-chat-list-scroll>.wa-contact{gap:4px;align-items:center}
+  .jk-chat-list-scroll>.wa-contact>.jk-profile-photo,.jk-chat-list-scroll>.wa-contact>.jk-profile-initial{margin-inline-start:4px;width:44px;height:44px;flex-basis:44px}
+  .jk-messages-shell .chat-person{min-width:0;flex:1}
+  .jk-messages-shell .chat-person>b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .jk-messages-shell .chat-tools{flex-shrink:0;max-width:60%;overflow-x:auto;min-width:0}
+  .jk-messages-shell .chat-tools>*{flex-shrink:0}
+  .jk-messages-shell .chat-tools::-webkit-scrollbar{display:none}
+  .jk-messages-shell .chat-image,.jk-profile-stage img{max-width:100%}
+  .auth-card{width:calc(100% - 32px);max-width:410px}
+  .auth-shell input,.auth-shell select,.auth-shell textarea{max-width:100%;min-width:0;font-size:16px}
+}
+@media(max-width:360px){
+  .topbar .top-actions{gap:3px}
+  .topbar .top-actions>button{width:31px;min-width:31px;height:34px}
+  .jk-settings-page .jk-storage-stats{grid-template-columns:minmax(0,1fr)}
+  .jk-settings-page .jk-device-meter>div{display:grid;gap:4px}
+  .jk-settings-page .jk-device-file-head>button{flex:1 1 auto}
+}
+.jk-profile-stage{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+/* Keep the chat title within the viewport even when a long name or action label is shown. */
+@media(max-width:680px){.jk-messages-shell .chat-tools{max-width:min(58%,205px)}.jk-messages-shell .chat-title{min-width:0}.jk-messages-shell .chat-person .jk-profile-photo,.jk-messages-shell .chat-person .jk-profile-initial{flex-shrink:0}}
+
+.wa-contact .person-row>.jk-unread-dot{flex:0 0 8px;width:8px;height:8px}
