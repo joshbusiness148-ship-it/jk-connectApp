@@ -5,6 +5,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {createECDH,randomBytes,hkdfSync,createDecipheriv} from 'node:crypto'
 import {handleMessageEdits} from '../worker/message-edits.mjs'
 import {handleNotifications} from '../worker/notifications.mjs'
+import {handleNotificationPreferences,mentioned} from '../worker/notification-preferences.mjs'
 import {b64url,decode,encryptPush,vapidAuthorization,pushEndpoint,validSubscription} from '../worker/web-push.mjs'
 import vm from 'node:vm'
 const sender='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa', friend='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb', stranger='cccccccc-cccc-4ccc-cccc-cccccccccccc'
@@ -23,7 +24,7 @@ async function setup(){
  const members=[{conversation_id:conv,user_id:sender},{conversation_id:conv,user_id:friend}]
  const friends=[{sender_id:sender,receiver_id:friend,status:'accepted'}]
  const calls=[{id,caller_id:sender,callee_id:friend,call_type:'video',status:'ringing',created_at:new Date().toISOString()}]
- const tables={messages,conversation_members:members,friend_requests:friends,call_sessions:calls}
+ const tables={messages,conversation_members:members,friend_requests:friends,call_sessions:calls,profiles:[{id:friend,username:'Friend'}]}
  const clientFactory=(_url,_key,options)=>{
   const user=options.global.headers.Authorization.slice(7)
   return {auth:{getUser:async()=>({data:{user:{id:user}}})},from(table){
@@ -152,4 +153,25 @@ test('closed-app call push shows voice/video alert and routes to Calls, without 
  tap();await task;assert.deepEqual(posted,['JK_OPEN_CALL'])
  push({type:'call',callId:id,callType:'audio',expiresAt:Date.now()-1000});await task
  assert.match(shown[1].options.body,/missed a call/)
+})
+
+test('recipient notification preferences inherit account controls, reject strangers and prioritize verified mentions',async()=>{
+ const {env,clientFactory,req,messages}=await setup()
+ const pref=(user,body)=>handleNotificationPreferences(req(user,body),env,{clientFactory})
+ assert.equal((await pref(friend,{action:'set',peerId:'*',mode:'mentions',calls:1})).status,200)
+ assert.equal((await pref(friend,{action:'set',peerId:stranger,mode:'all',calls:0})).status,403)
+ const p=await (await pref(friend,{action:'get',peerId:sender})).json()
+ assert.equal(p.preferences.mode,'mentions');assert.equal(p.preferences.muteCalls,true)
+ assert.equal(mentioned('Hello @Friend','friend'),true);assert.equal(mentioned('email@friend','friend'),false);assert.equal(mentioned('@friendship','friend'),false)
+ const client=createECDH('prime256v1');client.generateKeys()
+ const subscription={endpoint:'https://fcm.googleapis.com/fcm/send/example',keys:{p256dh:b64url(client.getPublicKey()),auth:b64url(randomBytes(16))}}
+ const sent=[];const run=(user,body)=>handleNotifications(req(user,body),env,{clientFactory,deliver:async(_sub,payload)=>{sent.push(payload);return 201}})
+ await run(friend,{action:'subscribe',subscription})
+ assert.equal((await (await run(sender,{action:'message',id})).json()).delivered,0)
+ const second='33333333-3333-4333-8333-333333333333'
+ messages.push({...messages[0],id:second,body:'Hello @friend'})
+ assert.equal((await (await run(sender,{action:'message',id:second})).json()).delivered,1)
+ assert.equal(sent.length,1)
+ assert.equal((await pref(friend,{action:'set',peerId:sender,mode:'mute',calls:-1})).status,200)
+ const override=await (await pref(friend,{action:'get',peerId:sender})).json();assert.equal(override.preferences.mode,'mute');assert.equal(override.preferences.muteCalls,true)
 })

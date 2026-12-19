@@ -97,9 +97,9 @@ self.addEventListener('push', event => {
     })());
     return;
   }
-  if(data.type!=='message')return;
+  if(data.type!=='message'&&data.type!=='mention')return;
   event.waitUntil(self.registration.showNotification('JK Connect', {
-    body:'You have a new message.',
+    body:data.type==='mention'?'You were mentioned in a message.':'You have a new message.',
     icon:new URL('pwa-192.png',root).href,
     badge:new URL('pwa-192.png',root).href,
     tag:'jk-new-message',

@@ -1,4 +1,5 @@
 import {supabase} from './supabase'
+import {resumableUpload} from './resumableUpload'
 
 export type MediaBucket='jk-chat-media'|'jk-my-day'|'jk-avatars'
 export const mediaLimits:Record<MediaBucket,number>={'jk-chat-media':50*1024*1024,'jk-my-day':50*1024*1024,'jk-avatars':5*1024*1024}
@@ -33,12 +34,20 @@ export async function optimizePhoto(blob:Blob):Promise<Blob>{
   }catch{return blob}finally{image?.close()}
 }
 // Existing media paths and public URLs stay compatible. R2 is intentionally not activated.
-export async function uploadManagedMedia(userId:string,bucket:MediaBucket,path:string,blob:Blob,options:{contentType?:string;upsert?:boolean}={},onUploaded?:(blob:Blob)=>void){
+const preparedFiles=new WeakMap<Blob,Promise<Blob>>()
+export async function uploadManagedMedia(userId:string,bucket:MediaBucket,path:string,blob:Blob,options:{contentType?:string;upsert?:boolean;hd?:boolean}={},onUploaded?:(blob:Blob)=>void){
   if(!supabase)return {error:new Error('Storage is not connected.')}
   const limit=checkMediaSize(bucket,blob.size);if(limit)return {error:new Error(limit)}
-  const prepared=await optimizePhoto(blob)
+  const {hd,...storageOptions}=options
+  let cached=preparedFiles.get(blob);if(!cached&&!hd){cached=optimizePhoto(blob);preparedFiles.set(blob,cached)}
+  const prepared=hd?blob:await cached!
   try{
-    const result=await supabase.storage.from(bucket).upload(path,prepared,options)
+    let result:{error:any}
+    if(prepared.size>=6*1024*1024&&!storageOptions.upsert){
+      const {data}=await supabase.auth.getSession();if(!data.session?.access_token)return {error:new Error('Sign in to upload.')}
+      await resumableUpload({origin:import.meta.env.VITE_SUPABASE_URL,bucket,path,blob:prepared,token:data.session.access_token,contentType:storageOptions.contentType||prepared.type||'application/octet-stream'})
+      result={error:null}
+    }else result=await supabase.storage.from(bucket).upload(path,prepared,storageOptions)
     if(!result.error)remember(userId,blob.size,prepared.size)
     if(!result.error)onUploaded?.(prepared)
     return result

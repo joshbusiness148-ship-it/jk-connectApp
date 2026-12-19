@@ -1,3 +1,4 @@
+import {preferences,mentioned} from './notification-preferences.mjs'
 import {authenticate,parseBody,response,UUID,visibleMessages} from './social-auth.mjs'
 import {pushKeys,validSubscription,pushEndpoint,deliverPush} from './web-push.mjs'
 export async function handleNotifications(request,env,{clientFactory,deliver=deliverPush}={}){
@@ -24,7 +25,7 @@ export async function handleNotifications(request,env,{clientFactory,deliver=del
       return response({ok:true})
     }
     if(!['message','call'].includes(body?.action)||typeof body.id!=='string'||!UUID.test(body.id))return response({error:'Invalid notification request.'},400)
-    let recipient,eventId,payload={type:'message'},ttl=3600
+    let recipient,eventId,payload={type:'message'},ttl=3600,isPriority=false,messageBody=''
     const {data:friends,error:fe}=await client.from('friend_requests').select('sender_id,receiver_id').eq('status','accepted').or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
     if(fe)throw Error('Could not check recipient')
     const accepted=new Set((friends||[]).filter(f=>f.sender_id===userId||f.receiver_id===userId).map(f=>f.sender_id===userId?f.receiver_id:f.sender_id))
@@ -47,16 +48,24 @@ export async function handleNotifications(request,env,{clientFactory,deliver=del
       if(me)throw Error('Could not check recipient')
       const recipients=[...new Set((members||[]).map(m=>m.user_id).filter(id=>id!==userId&&UUID.test(id)&&accepted.has(id)))]
       if(recipients.length!==1)return response({ok:true,delivered:0})
-      recipient=recipients[0];eventId=message.id
+      recipient=recipients[0];eventId=message.id;messageBody=message.body||''
     }
     // Existing text primary key stores namespaced call event IDs as well.
     const dedup=await db.prepare('INSERT OR IGNORE INTO push_message_events (message_id) VALUES (?)').bind(eventId).run()
     if(!dedup.meta?.changes)return response({ok:true,delivered:0})
+    const pref=await preferences(db,recipient,userId)
+    if(body.action==='call'&&pref.muteCalls)return response({ok:true,delivered:0})
+    if(body.action==='message'){
+      if(pref.mode==='mute')return response({ok:true,delivered:0})
+      if(messageBody.includes('@')){const {data:p,error}=await client.from('profiles').select('username').eq('id',recipient);if(!error)isPriority=mentioned(messageBody,p?.[0]?.username)}
+      if(pref.mode==='mentions'&&!isPriority)return response({ok:true,delivered:0})
+      if(isPriority)payload={type:'mention'}
+    }
     const {results}=await db.prepare('SELECT endpoint,p256dh,auth FROM push_subscriptions WHERE user_id=? ORDER BY updated_at DESC LIMIT 5').bind(recipient).all()
     const subject=new URL(request.url).origin
     const outcomes=await Promise.all(results.map(async sub=>{
       try{
-        const status=await deliver(sub,keys,subject,undefined,{payload,ttl,urgency:body.action==='call'?'high':'normal'})
+        const status=await deliver(sub,keys,subject,undefined,{payload,ttl,urgency:body.action==='call'||isPriority?'high':'normal'})
         if(status===404||status===410)await db.prepare('DELETE FROM push_subscriptions WHERE endpoint=? AND user_id=?').bind(sub.endpoint,recipient).run()
         return status>=200&&status<300
       }catch{return false}

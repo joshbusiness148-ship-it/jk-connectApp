@@ -1,3 +1,5 @@
+import {handleNotificationPreferences} from './notification-preferences.mjs'
+import {handleGroupCalls} from './group-calls.mjs'
 import { handleDiscover } from './discover.mjs'
 import { handleStoryActivity } from './story-activity.mjs'
 import { handleStoryOptions } from './story-options.mjs'
@@ -27,7 +29,9 @@ export default {
     if (pathname === '/api/livekit-token' || pathname === '/.netlify/functions/livekit-token') {
       return handleLiveKitToken(request, env)
     }
+    if (pathname === '/api/group-calls') return handleGroupCalls(request, env)
     if (pathname === '/api/discover') return handleDiscover(request, env)
+    if (pathname === '/api/notification-preferences') return handleNotificationPreferences(request, env)
     if (pathname === '/api/notifications') return handleNotifications(request, env)
     if (pathname === '/api/message-edits') return handleMessageEdits(request, env)
     if (pathname === '/api/story-activity') return handleStoryActivity(request, env)

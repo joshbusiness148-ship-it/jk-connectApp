@@ -1,3 +1,5 @@
+import {GroupCalls} from './GroupCalls'
+import {AudioOutput} from './AudioOutput'
 import {isOnline} from './lib/connectivity'
 import {ProfilePhoto} from './ProfilePhoto'
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
@@ -223,7 +225,7 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
     const {data,error:profileError}=await client.from('profiles').select('id,full_name,username,avatar_url').in('id',ids)
     if(!mounted.current)return
     if(profileError){setIssue('Could not load contacts: '+profileError.message);return}
-    const list=(data||[]) as Contact[]
+    const list=(data||[]).filter(p=>p.id!==user.id) as Contact[]
     list.sort((a,b)=>displayName(a).localeCompare(displayName(b)))
     setContacts(list)
     for(const item of list)savedContacts.current[item.id]=item
@@ -619,6 +621,7 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
       <div className="jk-call-actions">
         {active?.status==='ringing'&&incoming&&<button disabled={busy} className="jk-call-control answer" onClick={()=>void answer(active)}><PhoneIncoming/><span>Answer</span></button>}
         {active?.status==='accepted'&&<><button disabled={!controlsReady} className="jk-call-control" onClick={()=>void toggleMic()} aria-label={micOn?'Mute microphone':'Unmute microphone'}>{micOn?<Mic/>:<MicOff/>}<span>{micOn?'Mute':'Unmute'}</span></button>{video&&<><button disabled={cameraBusy||!controlsReady} className="jk-call-control" onClick={()=>void toggleCamera()} aria-label={cameraOn?'Turn camera off':'Turn camera on'}>{cameraOn?<Video/>:<VideoOff/>}<span>{cameraOn?'Camera off':'Camera on'}</span></button><button disabled={cameraBusy||!controlsReady} className="jk-call-control" onClick={()=>void switchCamera()} aria-label="Switch front or back camera"><SwitchCamera/><span>Flip camera</span></button></>}</>}
+        {active?.status==='accepted'&&controlsReady&&<AudioOutput room={roomRef.current} onError={setMediaIssue}/>}
         {active?.status==='accepted'&&!roomRef.current&&mediaState!=='connecting'&&<button className="jk-call-control answer" onClick={()=>{void enableSound();armed.current.add(active.id);attempted.current=null;void connect(active)}}><Phone/><span>{mediaState==='failed'?'Retry call':'Join call'}</span></button>}
         {active&&<button disabled={busy} className="jk-call-control hangup" onClick={()=>void finish(active,incoming?'rejected':'ended')}><PhoneOff/><span>{incoming?'Decline':active.status==='ringing'?'Cancel':'End call'}</span></button>}
       </div>
@@ -631,9 +634,9 @@ export function CallsPage(){
   const c=useCalling()
   const [query,setQuery]=useState('')
   const [filter,setFilter]=useState<'all'|'missed'>('all')
-  const [showContacts,setShowContacts]=useState(true)
+  const [showContacts,setShowContacts]=useState(false)
   const [selectedIds,setSelectedIds]=useState<string[]>([])
-  const matches=c.contacts.filter(p=>[p.full_name,p.username].some(v=>(v||'').toLowerCase().includes(query.trim().replace(/^@/,'').toLowerCase())))
+  const matches=c.contacts.filter(p=>p.id!==c.userId&&[p.full_name,p.username].some(v=>(v||'').toLowerCase().includes(query.trim().replace(/^@/,'').toLowerCase())))
   const shown=c.calls.filter(row=>filter==='all'||isMissedFor(row,c.userId))
   const missed=c.calls.filter(row=>isMissedFor(row,c.userId))
   const allSelected=shown.length>0&&shown.every(row=>selectedIds.includes(row.id))
@@ -647,7 +650,7 @@ export function CallsPage(){
     <div className="social-heading"><div><h1>Calls</h1><p>Connect with friends by name or username, using the internet.</p></div><button className="small-action" onClick={()=>void c.refresh()}><RefreshCw size={15}/> Refresh</button></div>
     {!c.soundReady&&<button className="jk-call-sound" onClick={()=>void c.enableSound()}><Volume2 size={18}/> Enable ringing sound</button>}
     {c.issue&&<p className="notice" role="alert">{c.issue}</p>}
-    <div className="jk-call-list-title"><h2>New call</h2><button className="small-action" onClick={()=>setShowContacts(v=>!v)}>{showContacts?'Hide contacts':'Show contacts'}</button></div>
+    <GroupCalls contacts={c.contacts} userId={c.userId} directBusy={c.busy}/><div className="jk-call-list-title"><h2>New call</h2><button className="small-action" onClick={()=>setShowContacts(v=>!v)}>{showContacts?'Close':'Choose contact'}</button></div>
     {showContacts&&<><label className="jk-call-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search name or @username" aria-label="Search calling contacts"/></label>
       <div className="jk-call-list">{matches.map(p=><div className="jk-call-row" key={p.id}><Avatar person={p} expandable/><div className="jk-call-row-name"><b>{displayName(p)}</b>{p.username&&<small>@{p.username}</small>}</div><button className="jk-call-icon" disabled={c.busy} title="Voice call" aria-label={'Voice call '+displayName(p)} onClick={()=>void c.startCall(p,'audio')}><Phone size={19}/></button><button className="jk-call-icon" disabled={c.busy} title="Video call" aria-label={'Video call '+displayName(p)} onClick={()=>void c.startCall(p,'video')}><Video size={19}/></button></div>)}
       {!matches.length&&<p className="muted">{c.loading?'Loading contacts…':query?'No matching connected friends.':'Add and accept a friend first. You do not need their phone number.'}</p>}</div></>}
@@ -656,7 +659,7 @@ export function CallsPage(){
     {missed.length>0&&<button className="small-action jk-clear-missed" disabled={c.hiding} onClick={()=>{if(window.confirm('Remove all missed calls from your history?'))void c.hideCalls(missed.map(row=>row.id))}}><Trash2 size={15}/> Clear missed calls</button>}
     <div className="jk-call-list">{shown.map(row=>{
       const outgoing=row.caller_id===c.userId,id=outgoing?row.callee_id:row.caller_id,contact=c.contacts.find(p=>p.id===id),selected=selectedIds.includes(row.id)
-      return <div className={`jk-call-row ${selected?'selected':''}`} key={row.id}><button className="jk-call-select" type="button" aria-label={selected?'Deselect call':'Select call'} aria-pressed={selected} onClick={()=>toggleCall(row.id)}>{selected?'✓':'○'}</button><span className={'jk-history-icon '+(isMissedFor(row,c.userId)?'missed':'')}>{isMissedFor(row,c.userId)?<PhoneMissed size={20}/>:outgoing?<PhoneOutgoing size={20}/>:<PhoneIncoming size={20}/>}</span><div className="jk-call-row-name"><b>{c.nameFor(id)}</b><small>{outgoing?'Outgoing':'Incoming'} · {row.call_type==='video'?'Video':'Voice'} · {effectiveMissed(row)?(outgoing?'unanswered':'missed'):row.status} · {new Date(row.created_at).toLocaleString()}</small></div><button className="jk-call-icon jk-delete-call" disabled={c.hiding} aria-label="Remove call from your history" title="Remove call from your history" onClick={()=>void c.hideCalls([row.id])}><Trash2 size={17}/></button>{contact&&<button className="jk-call-icon" disabled={c.busy} aria-label={'Call '+c.nameFor(id)+' again'} onClick={()=>void c.startCall(contact,row.call_type)}>{row.call_type==='video'?<Video size={18}/>:<Phone size={18}/>}</button>}</div>
+      return <div className={`jk-call-row ${selected?'selected':''}`} key={row.id}><button className="jk-call-select" type="button" aria-label={selected?'Deselect call':'Select call'} aria-pressed={selected} onClick={()=>toggleCall(row.id)}>{selected?'✓':'○'}</button><span className={'jk-history-icon '+(isMissedFor(row,c.userId)?'missed':'')}>{isMissedFor(row,c.userId)?<PhoneMissed size={20}/>:outgoing?<PhoneOutgoing size={20}/>:<PhoneIncoming size={20}/>}</span><button type="button" className="jk-call-row-name jk-call-back-row" disabled={!contact||c.busy} onClick={()=>{if(contact)void c.startCall(contact,row.call_type)}}><b>{c.nameFor(id)}</b><small>{outgoing?'Outgoing':'Incoming'} · {row.call_type==='video'?'Video':'Voice'} · {effectiveMissed(row)?(outgoing?'unanswered':'missed'):row.status} · {new Date(row.created_at).toLocaleString()}</small></button><button className="jk-call-icon jk-delete-call" disabled={c.hiding} aria-label="Remove call from your history" title="Remove call from your history" onClick={()=>void c.hideCalls([row.id])}><Trash2 size={17}/></button>{contact&&<button className="jk-call-icon" disabled={c.busy} aria-label={'Call '+c.nameFor(id)+' again'} onClick={()=>void c.startCall(contact,row.call_type)}>{row.call_type==='video'?<Video size={18}/>:<Phone size={18}/>}</button>}</div>
     })}{!shown.length&&<p className="muted">{c.loading?'Loading calls…':'No calls in this list yet.'}</p>}</div>
     <p className="muted">Works over Wi-Fi or mobile data on any network. Ordinary telephone calls to people outside JK Connect are not currently available.</p>
   </section>
