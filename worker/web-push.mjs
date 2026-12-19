@@ -60,11 +60,11 @@ export async function vapidAuthorization(endpoint,keys,subject){
   const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,utf(unsigned))
   return 'vapid t='+unsigned+'.'+b64url(signature)+', k='+keys.publicKey
 }
-export async function deliverPush(sub,keys,subject,fetcher=fetch){
+export async function deliverPush(sub,keys,subject,fetcher=fetch,{payload={type:'message'},ttl=3600,urgency='normal'}={}){
   const url=pushEndpoint(sub.endpoint)
   if(!url)return 410
-  const body=await encryptPush(sub,JSON.stringify({type:'message'}))
+  const body=await encryptPush(sub,JSON.stringify(payload))
   const authorization=await vapidAuthorization(sub.endpoint,keys,subject)
-  const res=await fetcher(url.href,{method:'POST',redirect:'manual',headers:{Authorization:authorization,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:'3600',Urgency:'normal'},body,signal:AbortSignal.timeout(8000)})
+  const res=await fetcher(url.href,{method:'POST',redirect:'manual',headers:{Authorization:authorization,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:String(ttl),Urgency:urgency},body,signal:AbortSignal.timeout(8000)})
   return res.status
 }

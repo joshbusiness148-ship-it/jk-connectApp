@@ -7,6 +7,7 @@ import { Phone, PhoneIncoming, PhoneOutgoing, PhoneMissed, PhoneOff, Video, Vide
 import { supabase } from './lib/supabase'
 import { cameraFacing, flipVideoTrack, flipMobileCamera, acquireCamera, cameraError, oppositeCamera } from './lib/callCamera'
 import type { CameraFacing } from './lib/callCamera'
+import { notifyIncomingCall } from './lib/notifications'
 import { callHistoryRequest } from './lib/callHistory'
 import './calling.css'
 
@@ -191,6 +192,14 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
     if (error) { setIssue('Calls could not load. Confirm the calling SQL setup has been run in Supabase. ' + error.message); return }
     const rows = (data || []) as CallRecord[]
     setCalls(rows)
+    // Remove stale/answered call banners when this device can verify the record.
+    if('serviceWorker' in navigator)void navigator.serviceWorker.getRegistration().then(async reg=>{
+      for(const notification of await reg?.getNotifications?.()||[]){
+        if(!notification.tag.startsWith('jk-call-'))continue
+        const known=rows.find(call=>notification.tag==='jk-call-'+call.id)
+        if(known&&(known.status!=='ringing'||Date.now()-time(known.created_at)>=RING_MS))notification.close()
+      }
+    }).catch(()=>{})
     setIssue(prev=>prev.startsWith('Calls could not load.')?'':prev)
     const missing = [...new Set(rows.map(c=>c.caller_id===user.id?c.callee_id:c.caller_id))].filter(id=>!savedContacts.current[id])
     if (missing.length) {
@@ -247,15 +256,17 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
     const tick=window.setInterval(()=>setClock(Date.now()),1000)
     const focus=()=>{void refresh()}
     window.addEventListener('focus',focus)
+    const pushOpen=(event:MessageEvent)=>{if(event.data?.type==='JK_OPEN_CALL'){setClock(Date.now());void refreshCalls();void enableSound()}}
+    navigator.serviceWorker?.addEventListener('message',pushOpen)
     document.addEventListener('visibilitychange',focus)
     return ()=>{
       mounted.current=false;fetchSeq.current++
       window.clearInterval(poll);window.clearInterval(tick)
-      window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus)
+      navigator.serviceWorker?.removeEventListener('message',pushOpen);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus)
       void client.removeChannel(channel);void disconnect()
       const audio=audioRef.current;audioRef.current=null;if(audio)void audio.close().catch(()=>{})
     }
-  },[client,user.id,refresh,refreshCalls,refreshFriends,disconnect])
+  },[client,user.id,refresh,refreshCalls,refreshFriends,disconnect,enableSound])
 
   useEffect(()=>{
     if (active && active.id!==activeId)setActiveId(active.id)
@@ -321,8 +332,9 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
         id,caller_id:user.id,callee_id:contact.id,room_name:'jk-call-'+id,call_type:kind,status:'ringing'
       }).select('*').single()
       if(error)throw new Error(error.message)
-      if(!mounted.current)return
       const row=data as CallRecord
+      void notifyIncomingCall(row.id)
+      if(!mounted.current)return
       armed.current.add(row.id);attempted.current=null;merge(row);setActiveId(row.id)
       void refreshCalls()
     }catch(e){if(mounted.current)setIssue('Call could not start: '+errorText(e))}

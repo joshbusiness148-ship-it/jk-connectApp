@@ -65,9 +65,23 @@ self.addEventListener('fetch', event => {
 // Web Push is opt-in. Never include sender names or readable chat content on
 // a device lock screen. Clicking an alert opens or focuses JK Connect.
 self.addEventListener('push', event => {
-  let kind='message';
-  try { kind=event.data?.json()?.type || 'message'; } catch {}
-  if(kind!=='message')return;
+  let data={type:'message'};
+  try { data=event.data?.json() || data; } catch {}
+  if(data.type==='call'){
+    if(typeof data.callId!=='string'||! /^[0-9a-f-]{36}$/i.test(data.callId)||!Number.isFinite(data.expiresAt))return;
+    const expired=Date.now()>=data.expiresAt;
+    event.waitUntil(self.registration.showNotification('JK Connect', {
+      body:expired?'You may have missed a call.':data.callType==='video'?'Incoming video call — tap to open.':'Incoming voice call — tap to open.',
+      icon:new URL('pwa-192.png',root).href,
+      badge:new URL('pwa-192.png',root).href,
+      tag:'jk-call-'+data.callId,
+      renotify:true,
+      ...(expired?{}:{vibrate:[300,150,300,150,300],requireInteraction:true,actions:[{action:'open',title:'Open call'}]}),
+      data:{url:new URL('?open=call',root).href,type:'call',callId:data.callId,expiresAt:data.expiresAt}
+    }));
+    return;
+  }
+  if(data.type!=='message')return;
   event.waitUntil(self.registration.showNotification('JK Connect', {
     body:'You have a new message.',
     icon:new URL('pwa-192.png',root).href,
@@ -80,11 +94,12 @@ self.addEventListener('push', event => {
 self.addEventListener('notificationclick',event=>{
   event.notification.close();
   event.waitUntil((async()=>{
+    const isCall=event.notification.data?.type==='call';
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
     const client=windows.find(c=>new URL(c.url).origin===root.origin);
     if(client){
-      client.postMessage({type:'JK_OPEN_MESSAGES'});
+      client.postMessage({type:isCall?'JK_OPEN_CALL':'JK_OPEN_MESSAGES'});
       await client.focus();
-    }else await self.clients.openWindow(root.href);
+    }else await self.clients.openWindow(isCall?new URL('?open=call',root).href:root.href);
   })());
 });

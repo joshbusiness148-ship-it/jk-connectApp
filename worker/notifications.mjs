@@ -23,26 +23,41 @@ export async function handleNotifications(request,env,{clientFactory,deliver=del
       await db.prepare('DELETE FROM push_subscriptions WHERE endpoint=? AND user_id=?').bind(body.endpoint,userId).run()
       return response({ok:true})
     }
-    if(body?.action!=='message'||typeof body.id!=='string'||!UUID.test(body.id))return response({error:'Invalid notification request.'},400)
-    // The recipient is derived from an actual recent message and accepted
-    // conversation membership, never from a user-supplied phone or user ID.
-    const [message]=await visibleMessages(client,userId,[body.id])
-    const age=message?Date.now()-Date.parse(message.created_at):Infinity
-    if(!message||message.sender_id!==userId||!Number.isFinite(age)||age< -60000||age>10*60*1000)return response({error:'Only newly sent messages can trigger notifications.'},403)
-    const {data:members,error:me}=await client.from('conversation_members').select('user_id').eq('conversation_id',message.conversation_id)
+    if(!['message','call'].includes(body?.action)||typeof body.id!=='string'||!UUID.test(body.id))return response({error:'Invalid notification request.'},400)
+    let recipient,eventId,payload={type:'message'},ttl=3600
     const {data:friends,error:fe}=await client.from('friend_requests').select('sender_id,receiver_id').eq('status','accepted').or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
-    if(me||fe)throw Error('Could not check recipient')
-    const accepted=new Set((friends||[]).map(f=>f.sender_id===userId?f.receiver_id:f.sender_id))
-    const recipients=[...new Set((members||[]).map(m=>m.user_id).filter(id=>id!==userId&&UUID.test(id)&&accepted.has(id)))]
-    if(recipients.length!==1)return response({ok:true,delivered:0})
-    const dedup=await db.prepare('INSERT OR IGNORE INTO push_message_events (message_id) VALUES (?)').bind(message.id).run()
+    if(fe)throw Error('Could not check recipient')
+    const accepted=new Set((friends||[]).filter(f=>f.sender_id===userId||f.receiver_id===userId).map(f=>f.sender_id===userId?f.receiver_id:f.sender_id))
+    if(body.action==='call'){
+      // Only the authenticated caller can alert the actual callee of a fresh,
+      // still-ringing app call. Never trust a supplied recipient or call type.
+      const {data:rows,error}=await client.from('call_sessions').select('id,caller_id,callee_id,status,call_type,created_at').eq('id',body.id).eq('caller_id',userId)
+      if(error)throw Error('Could not verify call')
+      const call=rows?.[0],age=call?Date.now()-Date.parse(call.created_at):Infinity
+      if(!call||call.caller_id!==userId||!accepted.has(call.callee_id)||!UUID.test(call.callee_id)||call.status!=='ringing'||!['audio','video'].includes(call.call_type)||!Number.isFinite(age)||age< -5000||age>=45000)return response({error:'Only an active call to a friend can trigger a call alert.'},403)
+      recipient=call.callee_id;eventId='call:'+call.id
+      const expiresAt=Date.parse(call.created_at)+45000
+      ttl=Math.max(0,Math.min(45,Math.floor((expiresAt-Date.now())/1000)))
+      payload={type:'call',callId:call.id,callType:call.call_type,expiresAt}
+    }else{
+      const [message]=await visibleMessages(client,userId,[body.id])
+      const age=message?Date.now()-Date.parse(message.created_at):Infinity
+      if(!message||message.sender_id!==userId||!Number.isFinite(age)||age< -60000||age>10*60*1000)return response({error:'Only newly sent messages can trigger notifications.'},403)
+      const {data:members,error:me}=await client.from('conversation_members').select('user_id').eq('conversation_id',message.conversation_id)
+      if(me)throw Error('Could not check recipient')
+      const recipients=[...new Set((members||[]).map(m=>m.user_id).filter(id=>id!==userId&&UUID.test(id)&&accepted.has(id)))]
+      if(recipients.length!==1)return response({ok:true,delivered:0})
+      recipient=recipients[0];eventId=message.id
+    }
+    // Existing text primary key stores namespaced call event IDs as well.
+    const dedup=await db.prepare('INSERT OR IGNORE INTO push_message_events (message_id) VALUES (?)').bind(eventId).run()
     if(!dedup.meta?.changes)return response({ok:true,delivered:0})
-    const {results}=await db.prepare('SELECT endpoint,p256dh,auth FROM push_subscriptions WHERE user_id=? ORDER BY updated_at DESC LIMIT 5').bind(recipients[0]).all()
+    const {results}=await db.prepare('SELECT endpoint,p256dh,auth FROM push_subscriptions WHERE user_id=? ORDER BY updated_at DESC LIMIT 5').bind(recipient).all()
     const subject=new URL(request.url).origin
     const outcomes=await Promise.all(results.map(async sub=>{
       try{
-        const status=await deliver(sub,keys,subject)
-        if(status===404||status===410)await db.prepare('DELETE FROM push_subscriptions WHERE endpoint=? AND user_id=?').bind(sub.endpoint,recipients[0]).run()
+        const status=await deliver(sub,keys,subject,undefined,{payload,ttl,urgency:body.action==='call'?'high':'normal'})
+        if(status===404||status===410)await db.prepare('DELETE FROM push_subscriptions WHERE endpoint=? AND user_id=?').bind(sub.endpoint,recipient).run()
         return status>=200&&status<300
       }catch{return false}
     }))

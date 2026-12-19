@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {createPortal} from 'react-dom'
 import {Eye,Heart,MessageCircle,RefreshCw,X} from 'lucide-react'
 import {listStoryPeople,type ActivityMode,type PeoplePage,type StorySummary,type ViewerProfile,type LikeAlert} from './lib/storyActivity'
 
@@ -7,7 +8,7 @@ export function ActivityButtons({summary,onOpen}:{summary?:StorySummary;onOpen:(
 }
 
 export function StoryLikeToast({alert,onOpen,onDismiss}:{alert:LikeAlert;onOpen:()=>void;onDismiss:()=>void}){
-  return <div className="jk-story-like-toast" role="status"><div className="jk-like-pop-icon"><Heart size={24} fill="currentColor"/></div><div className="jk-like-toast-copy"><b>{alert.updates>1?'New likes on your updates':'Someone liked your update'}</b><small>{alert.likeCount} {alert.likeCount===1?'like':'likes'} on {alert.updates>1?'your latest liked update':'this update'}</small><button type="button" onClick={onOpen}>See activity</button></div><button type="button" className="jk-toast-dismiss" aria-label="Dismiss like alert" onClick={onDismiss}><X size={19}/></button></div>
+  return createPortal(<div className="jk-story-like-toast" role="status"><div className="jk-like-pop-icon"><Heart size={24} fill="currentColor"/></div><div className="jk-like-toast-copy"><b>{alert.updates>1?'New likes on your updates':'Someone liked your update'}</b><small>{alert.likeCount} {alert.likeCount===1?'like':'likes'} on {alert.updates>1?'your latest liked update':'this update'}</small><button type="button" onClick={onOpen}>See activity</button></div><button type="button" className="jk-toast-dismiss" aria-label="Dismiss like alert" onClick={onDismiss}><X size={19}/></button></div>,document.body)
 }
 
 function activityTime(iso:string|null){

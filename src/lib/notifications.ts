@@ -51,3 +51,8 @@ export async function disablePush(userId:string){
 export async function notifySentMessage(id:string){
   try{await request({action:'message',id},true)}catch{/* Delivering a message must never depend on the alert service. */}
 }
+
+// Trigger after the call record exists; push failure must not stop a call.
+export async function notifyIncomingCall(id:string){
+  try{await request({action:'call',id},true)}catch{/* Realtime calls remain available. */}
+}
