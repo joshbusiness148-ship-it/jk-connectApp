@@ -1,0 +1,10 @@
+# Device media library
+Settings → Storage & privacy → Media on this device.
+
+The optional "Automatically keep media I send" preference stores an uploaded chat attachment locally after the message has been inserted successfully. It reuses the actual uploaded blob, including any JPEG optimization, rather than downloading a second copy. The app never marks a successfully delivered message as failed because of browser storage. Received chat attachments have a "Keep on device" button; already saved copies are loaded by chat media components instead of the remote URL. Saved media may be previewed and exported using the browser's file download or save UI. No automatic caching of My Day, avatars or other people's status content occurs.
+
+The device library stores media in IndexedDB (not the phone's public gallery), scoped to the signed-in account. The limit is 250 MiB/400 files per account and 50 MiB per file. The browser may impose a lower quota or evict data; browser/private-mode storage and offline session availability vary. Clearing local media and signing out attempt to remove app copies; exported files remain. A local copy does not change the server's message, delivery, or retention policy. This update does not provide end-to-end encryption, delete Supabase objects, create R2 resources, or reduce the cloud storage occupied by existing files. It can reduce repeat downloads and network egress after a file has been retained.
+
+Tests: `node --test tests/*.test.mjs tests/*.test.mts` and `npm run build`. For a real Chromium/Firefox IndexedDB smoke test, run `VITE_SUPABASE_URL=https://storage.example.test npm run dev` locally and open `/tests/device-media-browser.html`. The fixture stubs the download response and uses synthetic media only. It should report PASS. Do not use this fixture against a production site.
+
+Future: secure retention and cloud cleanup require explicit recipient delivery guarantees, access checks, an expiration policy and backup/recovery handling. Never assume a sender's phone copy is sufficient to deliver to offline recipients.

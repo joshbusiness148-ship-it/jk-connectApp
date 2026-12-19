@@ -34,3 +34,28 @@ button:focus-visible,.jk-discover input:focus-visible,.jk-discover textarea:focu
 @media (max-width:680px) {.jk-discover-hero{padding:18px;gap:12px;border-radius:16px}.jk-discover-emblem{width:45px;height:45px}.jk-discover-emblem svg{width:26px;height:26px}.jk-discover{gap:12px}.jk-discover-categories{flex-wrap:nowrap;overflow-x:auto;padding-bottom:5px}.jk-discover-categories button{flex-shrink:0;font-size:12px}.jk-storage-card,.jk-discover-form{padding:14px}.jk-storage-stats>div{padding:8px}.jk-storage-stats strong{font-size:16px}.jk-discover-shortcut{flex-shrink:0}}
 @media(prefers-reduced-motion:reduce){.jk-discover *,.jk-storage-card *,.nav-link,.wa-filter-row button,.wa-section-tabs button{animation:none!important;transition:none!important}}
 @media(max-width:680px){.topbar .jk-app-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.topbar .top-actions{flex-shrink:0}.topbar .install-status{font-size:0;gap:0}.topbar .install-status svg{width:14px;height:14px}}
+/* Device media: opt-in local retention, with mobile-friendly controls. */
+.jk-device-library{display:grid;gap:12px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel2)}
+.jk-device-library h3{font-size:16px}
+.jk-device-library header .jk-feature-icon{height:42px;width:42px}
+.jk-device-library .jk-detail{margin:0}
+.jk-device-meter{display:grid;gap:7px;padding:12px;border-radius:11px;background:var(--panel)}
+.jk-device-meter>div{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.jk-device-meter small,.jk-device-opt-in small,.jk-device-file small{display:block;font-size:12px;color:var(--muted);line-height:1.5}
+.jk-device-meter progress{width:100%;height:9px;accent-color:#8275ff}
+.jk-device-opt-in{display:flex;gap:10px;align-items:flex-start;cursor:pointer;padding:7px 0}
+.jk-device-opt-in input{width:19px;height:19px;flex-shrink:0;accent-color:#8275ff}
+.jk-device-library-actions,.jk-device-media-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.jk-device-media-actions{padding-top:5px}
+.jk-device-media-actions .small-action{font-size:11px;display:inline-flex;align-items:center;gap:4px;min-height:32px}
+.jk-device-saved{display:inline-flex;align-items:center;gap:4px;font-size:11px;opacity:.85}
+.jk-device-notice{display:block;font-size:12px;line-height:1.45;color:inherit;margin:4px 0}
+.jk-device-files{display:grid;gap:8px}
+.jk-device-file{padding:10px;border-radius:11px;background:var(--panel);border:1px solid var(--line);overflow:hidden}
+.jk-device-file-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.jk-device-file-head>div{flex:1;min-width:95px}
+.jk-device-file-head .jk-feature-icon{width:34px;height:34px;border-radius:9px}
+.jk-device-file-head .small-action{padding:6px 8px;min-height:36px}
+.jk-device-file .chat-image{display:block;margin:10px 0 0;max-height:280px;object-fit:contain;max-width:100%}
+.jk-device-chat-media{min-width:0}
+@media(max-width:680px){.jk-device-library{padding:11px}.jk-device-library-actions .small-action{min-height:42px}.jk-device-file-head .small-action{min-height:40px}}

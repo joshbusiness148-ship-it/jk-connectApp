@@ -33,13 +33,14 @@ export async function optimizePhoto(blob:Blob):Promise<Blob>{
   }catch{return blob}finally{image?.close()}
 }
 // Existing media paths and public URLs stay compatible. R2 is intentionally not activated.
-export async function uploadManagedMedia(userId:string,bucket:MediaBucket,path:string,blob:Blob,options:{contentType?:string;upsert?:boolean}={}){
+export async function uploadManagedMedia(userId:string,bucket:MediaBucket,path:string,blob:Blob,options:{contentType?:string;upsert?:boolean}={},onUploaded?:(blob:Blob)=>void){
   if(!supabase)return {error:new Error('Storage is not connected.')}
   const limit=checkMediaSize(bucket,blob.size);if(limit)return {error:new Error(limit)}
   const prepared=await optimizePhoto(blob)
   try{
     const result=await supabase.storage.from(bucket).upload(path,prepared,options)
     if(!result.error)remember(userId,blob.size,prepared.size)
+    if(!result.error)onUploaded?.(prepared)
     return result
   }catch(e){return {error:e instanceof Error?e:new Error('Upload failed. Please try again.')}}
 }
