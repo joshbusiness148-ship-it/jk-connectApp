@@ -5,6 +5,7 @@ import './styles.css'
 import './chat-list.css'
 import './home-experience.css'
 import './notification-story.css'
+import './story-activity.css'
 
 import { startAppUpdates } from './lib/appUpdates'
 
