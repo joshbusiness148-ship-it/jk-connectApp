@@ -256,7 +256,7 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
     const tick=window.setInterval(()=>setClock(Date.now()),1000)
     const focus=()=>{void refresh()}
     window.addEventListener('focus',focus)
-    const pushOpen=(event:MessageEvent)=>{if(event.data?.type==='JK_OPEN_CALL'){setClock(Date.now());void refreshCalls();void enableSound()}}
+    const pushOpen=(event:MessageEvent)=>{if(event.data?.type==='JK_OPEN_CALL'||event.data?.type==='JK_INCOMING_CALL_PUSH'){setClock(Date.now());void refreshCalls();void enableSound()}}
     navigator.serviceWorker?.addEventListener('message',pushOpen)
     document.addEventListener('visibilitychange',focus)
     return ()=>{
@@ -574,7 +574,7 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
   const nameFor=(id:string)=>displayName(profiles[id]||savedContacts.current[id])
   const elapsed=connectedAt?Math.max(0,Math.floor((clock-connectedAt)/1000)):0
   const timer=`${Math.floor(elapsed/60).toString().padStart(2,'0')}:${(elapsed%60).toString().padStart(2,'0')}`
-  const description=starting?'Starting call…':active?.status==='ringing'?(incoming?'Incoming call':'Ringing…'):mediaState==='connected'?timer:mediaState==='waiting'?'Waiting for your contact to join…':mediaState==='reconnecting'?'Reconnecting…':mediaState==='failed'?'Could not connect':mediaState==='connecting'?'Connecting…':'Ready to join'
+  const description=starting?'Starting call…':active?.status==='ringing'?(incoming?(active.call_type==='video'?'Incoming video call':'Incoming voice call'):'Ringing…'):mediaState==='connected'?timer:mediaState==='waiting'?'Waiting for your contact to join…':mediaState==='reconnecting'?'Reconnecting…':mediaState==='failed'?'Could not connect':mediaState==='connecting'?'Connecting…':'Ready to join'
   const video=(active?.call_type||starting?.kind)==='video'
   const showModal=!!active||!!starting
   const videoActive=video&&active?.status==='accepted'
@@ -594,7 +594,7 @@ export function CallingProvider({ user, children }: { user: User; children: Reac
   },[showModal])
   return <CallingContext.Provider value={{startCall,contacts,calls:calls.filter(c=>!hiddenCallIds.has(c.id)),userId:user.id,nameFor,refresh,enableSound,soundReady,busy:busy||!!active||!!starting,issue,loading,hiddenCallIds,hideCalls,hideMissedCalls,hiding}}>
     {children}
-    {showModal&&createPortal(<div className="jk-call-overlay"><section ref={dialogRef} tabIndex={-1} className={`jk-call-dialog ${videoActive?'video-call':''} ${showRemoteVideo?'has-remote-video':''} ${showLocalVideo?'has-local-video':''}`} role="dialog" aria-modal="true" aria-label={incoming?'Incoming call':'JK Connect call'} onKeyDown={e=>{
+    {showModal&&createPortal(<div className={`jk-call-overlay ${incoming?'incoming-call-overlay':''}`}><section ref={dialogRef} tabIndex={-1} className={`jk-call-dialog ${videoActive?'video-call':''} ${incoming?'incoming-call-screen':''} ${showRemoteVideo?'has-remote-video':''} ${showLocalVideo?'has-local-video':''}`} role="dialog" aria-modal="true" aria-label={incoming?'Incoming call':'JK Connect call'} onKeyDown={e=>{
         if(e.key!=='Tab')return
         const buttons=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
         if(!buttons.length){e.preventDefault();return}

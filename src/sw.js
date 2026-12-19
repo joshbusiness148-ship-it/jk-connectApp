@@ -69,16 +69,26 @@ self.addEventListener('push', event => {
   try { data=event.data?.json() || data; } catch {}
   if(data.type==='call'){
     if(typeof data.callId!=='string'||! /^[0-9a-f-]{36}$/i.test(data.callId)||!Number.isFinite(data.expiresAt))return;
-    const expired=Date.now()>=data.expiresAt;
-    event.waitUntil(self.registration.showNotification('JK Connect', {
-      body:expired?'You may have missed a call.':data.callType==='video'?'Incoming video call — tap to open.':'Incoming voice call — tap to open.',
-      icon:new URL('pwa-192.png',root).href,
-      badge:new URL('pwa-192.png',root).href,
-      tag:'jk-call-'+data.callId,
-      renotify:true,
-      ...(expired?{}:{vibrate:[300,150,300,150,300],requireInteraction:true,actions:[{action:'open',title:'Open call'}]}),
-      data:{url:new URL('?open=call',root).href,type:'call',callId:data.callId,expiresAt:data.expiresAt}
-    }));
+    event.waitUntil((async()=>{
+      const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+      const visible=windows.filter(client=>{
+        try{return new URL(client.url).origin===root.origin&&client.visibilityState==='visible'}catch{return false}
+      });
+      if(visible.length){
+        for(const client of visible)client.postMessage({type:'JK_INCOMING_CALL_PUSH',callId:data.callId,callType:data.callType,expiresAt:data.expiresAt});
+        return;
+      }
+      const expired=Date.now()>=data.expiresAt;
+      await self.registration.showNotification('JK Connect', {
+        body:expired?'You may have missed a call.':data.callType==='video'?'Incoming video call — tap to open.':'Incoming voice call — tap to open.',
+        icon:new URL('pwa-192.png',root).href,
+        badge:new URL('pwa-192.png',root).href,
+        tag:'jk-call-'+data.callId,
+        renotify:true,
+        ...(expired?{}:{vibrate:[300,150,300,150,300],requireInteraction:true,actions:[{action:'open',title:'Open call'}]}),
+        data:{url:new URL('?open=call',root).href,type:'call',callId:data.callId,expiresAt:data.expiresAt}
+      });
+    })());
     return;
   }
   if(data.type!=='message')return;
